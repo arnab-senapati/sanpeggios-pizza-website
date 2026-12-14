@@ -3,15 +3,15 @@
 // openCater and openZoom in the old site/js/app.js. The open sheet's working state (the old IS, SI, DS, SS, UP and CB)
 // travels with the sheet as its "st" prop; the builder's (the old B) is kept in dish/build.ts.
 import {
-  S, D, ITEM, DEAL, keepCode, tryCode, lineFits, dealStop, pic, clone, track, combosFor, pizzaCfg, simpleCfg, needs, lineTitle, upSeen, save, addLine, totals, money, dealDesc, nearest,
+  S, D, ITEM, DEAL, keepCode, tryCode, lineFits, dealStop, pic, clone, track, combosFor, pizzaCfg, simpleCfg, needs, lineTitle, upSeen, save, addLine, totals, money, dealDesc, nearest, here,
 } from './engine';
-import { openSheet, closeSheet, go, toast, sheetOpen } from './ui';
+import { openSheet, closeSheet, go, toast, sheetOpen, reduce } from './ui';
 import { crew, fly } from './fx';
 import { needStore } from './actions';
 import { openBag } from './bag-actions';
 import { type Combo, comboSay, comboWaits, addCombo, comboName } from './dish/combo';
 import { BLD } from './dish/build';
-import { railOn, sheetUp, sheetHas } from './dish/util';
+import { railOn, sheetUp, sheetHas, replay } from './dish/util';
 import { locate } from './dish/store';
 import { showZoom } from '@/components/order/sheets/ZoomSheet';
 
@@ -32,9 +32,11 @@ export function openItem(id: string, editUid?: string | null) {
   st = { it, cfg: l ? clone(l.cfg) : pizzaCfg(it), qty: l ? l.qty : 1, editUid: l ? l.uid : null, cb, n: 0 };
   openSheet('item', { st }, { full: true, label: it.n });
 }
-function simpleSheet(it: any, l: any, cb: Combo | null) {
+// pre: a deal's dish (12 pc wings for BOGOWINGS), its size and how many, still waiting for the customer's flavour
+function simpleSheet(it: any, l: any, cb: Combo | null, pre?: { sel?: any; qty?: number }) {
   if (!l) track('item_viewed', { item_id: it.id });
-  const st = { it, cfg: l ? clone(l.cfg) : simpleCfg(it), qty: l ? l.qty : 1, editUid: l ? l.uid : null, need: new Set<string>(l ? [] : needs(it).map((g: any) => g.k)), cb };
+  const cfg = l ? clone(l.cfg) : simpleCfg(it); if (pre && pre.sel) Object.assign(cfg.sel, pre.sel);
+  const st = { it, cfg, qty: l ? l.qty : pre && pre.qty || 1, editUid: l ? l.uid : null, need: new Set<string>(l ? [] : needs(it).map((g: any) => g.k)), cb };
   openSheet('simple', { st }, { full: true, label: it.n });
   // every flavour's photo, fetched quietly once the sheet is up, so switching flavour is instant
   const fl = D.flavImg && D.flavImg[it.id]; if (fl) setTimeout(() => Object.values<string>(fl).forEach(k => { const im = new Image(); im.src = pic(k, '-l'); }), 400);
@@ -59,16 +61,28 @@ export function addDeal(id: string, from?: Element | null) {
   const d = DEAL[id]; if (!d) return;
   if (d.dine) { openDeal(id); return; }
   const ds = W.DS && W.DS.d.id === id ? W.DS : null;
+  // a meal deal is added only once every choice is made (the soda, the wing flavour, the side): from a card, its sheet opens
+  if (!d.promo) { const miss = dealNeeds(d, ds ? ds.cfg : dealCfg(id)); if (miss) { if (ds) askPart(d, miss); else openDeal(id); return; } }
   needStore(() => {
     if (d.promo) {
       const rule = D.promos[d.id];
-      // what is still missing in the bag for the deal goes in: what has to be bought, then what gets cheaper
+      // what is still missing in the bag for the deal goes in: what has to be bought, then what gets cheaper;
+      // a dish with a flavour or soda to choose is not given one: its sheet opens with the deal's size and count, the code kept
+      let ask: any = null;
       (d.adds || []).forEach(([iid, n, sel]: [string, number, any], i: number) => {
         const it = ITEM[iid], keys: string[] = rule && rule.kind === 'bogo' ? (i ? rule.get : rule.buy) : [iid];
         const have = S.cart.filter((l: any) => !l.free && lineFits(l, keys)).reduce((a: number, l: any) => a + l.qty, 0);
-        if (have < n) addLine(it.kind === 'simple' ? { kind: 'simple', id: iid, cfg: { sel: { ...simpleCfg(it).sel, ...(sel || {}) } }, qty: n - have } : { kind: it.kind, id: iid, cfg: pizzaCfg(it, sel ? sel.size : undefined), qty: n - have });
+        if (have >= n) return;
+        if (it.kind === 'simple' && needs(it).length) { if (!ask) ask = { it, qty: n - have, sel }; return; }
+        addLine(it.kind === 'simple' ? { kind: 'simple', id: iid, cfg: { sel: { ...simpleCfg(it).sel, ...(sel || {}) } }, qty: n - have } : { kind: it.kind, id: iid, cfg: pizzaCfg(it, sel ? sel.size : undefined), qty: n - have });
       });
       if (d.code) keepCode(d.code);
+      if (ask) {
+        save(); simpleSheet(ask.it, null, null, { sel: ask.sel, qty: ask.qty });
+        const g = needs(ask.it)[0];
+        setTimeout(() => toast({ img: ask.it.img, t: `Choose a ${g.n.toLowerCase()}`, s: `${ask.qty > 1 ? ask.qty + ' × ' : ''}${ask.it.n} for ${d.code || d.title}${d.code ? ', saved on your bag' : ''}.`, ms: 3600, top: true }), 380);
+        return;
+      }
       save(); closeSheet(); fly(from); setTimeout(() => crew('deal', id), 420);
       const t = totals(), on = t.deals.some((x: any) => x.id === d.id), x = tryCode(d.code || '#' + d.id), name = d.code || d.title;
       const later = /^works/.test(x.msg), acts: any[] = !x.ok && rule && rule.kind === 'delivery' && S.mode !== 'delivery' ? [['Switch to delivery', () => openStore({ mode: 'delivery' })]]
@@ -112,6 +126,8 @@ export function openCater() { openSheet('cater', {}, { label: 'Catering', cls: '
 export function openZoom(k: string, name: string) { showZoom(k, name); }
 
 // pictures and button words of a deal card (the ad artwork, or the dish photo when there is none)
+// a deal saved without a picture gets a drawn card instead (never a broken image)
+export const hasAd = (d: any) => !!(d && (d.ad || d.img));
 export const adSrc = (d: any, big?: boolean) => !d.ad ? pic(d.img) : d.ad.startsWith('u:') ? D.pic(d.ad, big ? '-l' : '') : `/assets/img/ads/${d.ad}${big ? '' : '-s'}.webp`;
 export const dealAct = (d: any) => d.dine ? 'Details' : d.promo ? (d.code ? 'Use code' : 'Use deal') : 'Add deal';
 
@@ -119,10 +135,32 @@ export const dealAct = (d: any) => d.dine ? 'Details' : d.promo ? (d.code ? 'Use
 // the 2-litre flavours are the 2-litre soda's own (so the CMS list is the one list)
 export const SODA_LIST = ['Coca-Cola', 'Diet Coke', 'Coke Zero', 'Sprite', 'Pibb Extra', 'Minute Maid Lemonade'];
 export const SODAS = () => { const g = ITEM['two-litre'] && ITEM['two-litre'].groups && ITEM['two-litre'].groups.find((x: any) => x.k === 'flav'); return g ? g.ch.map((x: any) => x.n) : SODA_LIST; };
-export const DEF: Record<string, any[]> = { family: ['superduper', ['Pepperoni'], 'Coca-Cola'], duo: [['Pepperoni', 'Sausage'], ['Pepperoni', 'Mushrooms']] };
+// the toppings a built-in deal's pizzas start with (2 large 2-topping pizzas: pepperoni and sausage, pepperoni and mushrooms)
+export const DEF: Record<string, any[]> = { family: [null, ['Pepperoni'], null], duo: [['Pepperoni', 'Sausage'], ['Pepperoni', 'Mushrooms']] };
 export const FLAVS = () => { const g = ITEM.wings && ITEM.wings.groups.find((x: any) => x.k === 'flav'); return g ? g.ch.map((x: any) => x.n) : ['Mild Buffalo']; };
-// a combo's pizzas start as cheese pizzas and its side as the breadsticks that come with it (as on the stores' Toast site)
-export const dealCfg = (id: string) => { const d = DEAL[id] || {}, def = DEF[id], ps = d.parts || [], sz = D.dealSize(d); return { p: ps.map((p: any, i: number) => def && def[i] != null ? clone(def[i]) : p.kind === 'spec' ? (D.items.find((x: any) => x.kind === 'pizza' && D.sizeOK(x, sz)) || {}).id : p.kind === 'soda' ? SODAS()[0] : p.kind === 'flav' ? FLAVS()[0] : p.kind === 'side' ? { k: D.SIDES[0].k } : []) }; };
+// a combo's pizzas start as cheese pizzas; nothing else is chosen for the customer: the house pizza, the soda, the wing
+// flavour, the side and the breadsticks wait for their pick (a list of the deal's own with one answer it must have is that answer)
+export const dealCfg = (id: string) => { const d = DEAL[id] || {}, def = DEF[id], ps = d.parts || []; return { p: ps.map((p: any, i: number) => p.kind === 'top1' || p.kind === 'top2' ? (def && Array.isArray(def[i]) ? clone(def[i]) : []) : p.kind === 'side' ? {} : p.kind === 'own' ? (p.ch.length === 1 && !p.opt ? { c: 0 } : {}) : '') }; };
+// the first choice of a meal deal still to make: its place in the deal and what to ask for ("a soda")
+export function dealNeeds(d: any, cfg: any): { i: number; t: string } | null {
+  const p = (cfg && cfg.p) || [];
+  for (let i = 0; i < (d.parts || []).length; i++) {
+    const x = d.parts[i], v = p[i];
+    if (x.kind === 'spec' && !(ITEM[v] && here(ITEM[v]))) return { i, t: 'a pizza' };
+    if (x.kind === 'soda' && !v) return { i, t: 'a soda' };
+    if (x.kind === 'flav' && !v) return { i, t: 'a flavour' };
+    if (x.kind === 'bread' && !v) return { i, t: 'breadsticks or none' };
+    if (x.kind === 'side') { const sd = D.SIDES.find((s: any) => s.k === (v || {}).k); if (!(v || {}).k) return { i, t: 'a side' }; if (sd && sd.wings && !v.f) return { i, t: 'a wing flavour' }; }
+    if (x.kind === 'own') { const c = (v || {}).c; if (c == null) return { i, t: x.n.toLowerCase() }; const ch = x.ch[c]; if (ch && ch.then && !v.f) return { i, t: ch.then === 'soda' ? 'a soda' : 'a flavour' }; }
+  }
+  return null;
+}
+// the open deal sheet shows the customer the choice still to make
+function askPart(d: any, miss: { i: number; t: string }) {
+  const el = document.querySelector(`#sheet .grp[data-part="${miss.i}"]`);
+  if (el) { replay(el, 'ask'); el.scrollIntoView({ block: 'center', behavior: reduce() ? 'auto' : 'smooth' }); }
+  toast({ img: d.img, t: `Choose ${miss.t}`, s: d.title, ms: 2400, top: true });
+}
 
 // at checkout, once per order: a panel over half the screen with what goes with the bag, one tap to add it
 export function offerCombo() {

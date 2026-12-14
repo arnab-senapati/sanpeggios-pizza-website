@@ -236,11 +236,15 @@ export function dealDesc(l) {
   const d = DEAL[l.id], v = l.cfg.p || [];
   if (!d || !d.parts) return '';
   const c = l.cfg || {}, xs = c.x || {}, sz = D.dealSize(d);
+  // extra toppings by place: "pepperoni, onions on the left half"
+  const xTxt = (a: string[]) => [['whole', ''], ['left', ' on the left half'], ['right', ' on the right half']].map(([w, t]) => { const n = a.filter(e => D.xPart(e)[1] === w).map(e => { const k = D.xPart(e)[0]; return TOP[k] ? TOP[k].n : k; }); return n.length ? n.join(', ') + t : ''; }).filter(Boolean).join('; ');
   // on that pizza: thin crust, extra cheese, extra toppings
-  const extra = i => { const o: string[] = []; const cr = c.c && c.c[i] && D.crusts.find(x => x.k === c.c[i]); if (cr && cr.k !== 'ny') o.push(cr.n.toLowerCase()); if (c.xc && c.xc[i]) o.push('extra cheese'); if ((xs[i] || []).length) o.push(xs[i].map(k => TOP[k] ? TOP[k].n : k).join(', ')); return o.length ? ' + ' + o.join(', ') : ''; };
-  const side = (v: any) => { v = v || {}; const sd = D.SIDES.find(x => x.k === v.k) || D.SIDES[0]; return sd.n + (sd.wings ? `, ${v.f || 'Mild Buffalo'}` : '') + (+v.dip > 0 ? ` + ${+v.dip > 1 ? v.dip + ' × ' : ''}${sd.dip.toLowerCase()}` : ''); };
-  return d.parts.map((p, i) => p.kind === 'spec' ? `Specialty: ${(ITEM[v[i]] || ITEM.superduper).n}${extra(i)}` : p.kind === 'soda' ? (v[i] === 'none' ? 'No soda' : `2-litre ${v[i] || 'Coca-Cola'}`) : p.kind === 'flav' ? `Wings: ${v[i] || 'Mild Buffalo'}` : p.kind === 'side' ? side(v[i])
-    : `${sz === 2 ? p.n.replace('Large p', 'P') : p.n}: ${(v[i] || ['']).filter(Boolean).join(' & ') || 'Cheese'}${extra(i)}`).join(' · ') + (d.id === 'family' ? ' · Breadsticks' : '') + (c.note ? ` · Note: “${c.note}”` : '');
+  const extra = i => { const o: string[] = []; const cr = c.c && c.c[i] && D.crusts.find(x => x.k === c.c[i]); if (cr && cr.k !== 'ny') o.push(cr.n.toLowerCase()); if (c.xc && c.xc[i]) o.push('extra cheese'); if ((xs[i] || []).length) o.push(xTxt(xs[i])); return o.length ? ' + ' + o.join(', ') : ''; };
+  const side = (v: any) => { v = v || {}; if (v.k === 'none') return 'No side'; const sd = D.SIDES.find(x => x.k === v.k); if (!sd) return 'Side not chosen'; return sd.n + (sd.wings ? `, ${v.f || 'flavour not chosen'}` : '') + (+v.dip > 0 ? ` + ${+v.dip > 1 ? v.dip + ' × ' : ''}${sd.dip.toLowerCase()}` : ''); };
+  const own = (p: any, v: any) => { v = v || {}; if (v.c === -1) return `${p.n}: no, thanks`; const ch = (p.ch || [])[v.c]; return ch ? `${p.n}: ${ch.n}${ch.then ? ', ' + (v.f || 'flavour not chosen') : ''}` : `${p.n}: not chosen`; };
+  return d.parts.map((p, i) => p.kind === 'spec' ? `${p.n}: ${ITEM[v[i]] ? ITEM[v[i]].n : 'not chosen'}${extra(i)}` : p.kind === 'soda' ? (v[i] === 'none' ? 'No soda' : v[i] ? `2-litre ${v[i]}` : '2-litre soda not chosen') : p.kind === 'flav' ? `${p.n}: ${v[i] || 'flavour not chosen'}` : p.kind === 'side' ? side(v[i])
+    : p.kind === 'bread' ? (v[i] === 'yes' ? 'Breadsticks' : v[i] === 'no' ? 'No breadsticks' : 'Breadsticks not chosen') : p.kind === 'own' ? own(p, v[i])
+    : `${sz === 2 ? p.n.replace('Large p', 'P') : p.n}: ${(v[i] || ['']).filter(Boolean).join(' & ') || 'Cheese'}${extra(i)}`).join(' · ') + (c.note ? ` · Note: “${c.note}”` : '');
 }
 export const sig = l => l.kind + '|' + l.id + '|' + JSON.stringify(l.cfg || {}) + (l.free ? '|f' : '') + (l.kind === 'fixed' ? l.n + l.unit : '');
 // K7: at most 20 of one dish on a line, the same as the item window; for more, the store takes the order by phone

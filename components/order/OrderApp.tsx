@@ -9,7 +9,7 @@ import { bagSugg } from './bag/BagBody';
 import { ui, useApp, routeOf, setRoute, setRouteHook, onPopForSheet, go, toast, emitUI, reduce, sheetOpen, toastAge, hideToast, type Route } from '@/lib/order/ui';
 import { afterSplash, crew } from '@/lib/order/fx';
 import { startCrew } from '@/lib/order/crew';
-import { openStore, openDeal, dealCfg, locateIfAllowed } from '@/lib/order/dish-actions';
+import { openStore, openDeal, dealCfg, dealNeeds, locateIfAllowed } from '@/lib/order/dish-actions';
 import { openBag } from '@/lib/order/bag-actions';
 import { fixProfile, refreshMe } from '@/lib/order/account';
 import { warmMap } from './sheets/StoreSheet';
@@ -49,7 +49,7 @@ export default function OrderApp({ cms, path }: { cms: any; path: string }) {
     const ty = qs.get('type') || qs.get('mode'); if (ty && S.store) S.mode = /deliver/.test(ty) && STORE[S.store].delivery !== false ? 'delivery' : 'pickup';
     const ld = linkDeal(qs.get('deal'));
     if (qs.get('deal') && !ld && D.deals[0]) setTimeout(() => toast({ t: 'That deal has ended', s: `This week: ${D.deals[0].title}`, acts: [['See deals', () => go('deals')]], ms: 7000 }), 1400);
-    if (ld && S.store) { if (ld.dine) setTimeout(() => openDeal(ld.id), 1200); else if (ld.promo) { if (ld.code) keepCode(ld.code); } else if (!S.cart.some((l: any) => l.kind === 'deal' && l.id === ld.id)) addLine({ kind: 'deal', id: ld.id, cfg: dealCfg(ld.id), qty: 1 }); }
+    if (ld && S.store) { if (ld.dine) setTimeout(() => openDeal(ld.id), 1200); else if (ld.promo) { if (ld.code) keepCode(ld.code); } else if (!S.cart.some((l: any) => l.kind === 'deal' && l.id === ld.id)) { if (dealNeeds(ld, dealCfg(ld.id))) setTimeout(() => openDeal(ld.id), 1200); else addLine({ kind: 'deal', id: ld.id, cfg: dealCfg(ld.id), qty: 1 }); } }
     if (qs.get('store') || ty || qs.get('deal')) { persist(); const keep = [...qs].filter(([k]) => /^utm_|^gclid$|^fbclid$/.test(k)); history.replaceState(null, '', location.pathname + (keep.length ? '?' + new URLSearchParams(keep) : '')); }
     keepBagPics(); subscribe(keepBagPics);   // for the life of the page
     ui.mounted = true; ui.route = routeOf(location.pathname); emitUI();

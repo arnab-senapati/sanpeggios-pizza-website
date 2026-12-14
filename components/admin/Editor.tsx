@@ -195,7 +195,7 @@ function ListField({ f, v, path }: { f: Doc; v: Doc[]; path: string }) {
         {r.closed ? null : <><Field f={f.of.open} v={r.open} path={p + '.open'} /><Field f={f.of.close} v={r.close} path={p + '.close'} /></>}
       </div>
     );
-    const inner = K.map((k) => <Field key={k} f={f.of[k]} v={r[k]} path={`${p}.${k}`} row={r} />);
+    const inner = K.filter((k) => visible(f.of[k], r, f.of)).map((k) => <Field key={k} f={f.of[k]} v={r[k]} path={`${p}.${k}`} row={r} />);   // a line's own fields show for its kind (a deal pick's choices)
     const head = r[K.find((k) => f.of[k].type === 'text')!] || '';
     if (flat) return <div key={key} className="it">{inner}{f.fixed ? null : <button className="ib rm" type="button" aria-label="Remove" onClick={() => C.rm(path, i)}><Ic n="x" /></button>}</div>;
     if (K.length <= 6 && K.every((k) => ['text', 'num'].includes(f.of[k].type))) return <div key={key} className="it"><header><b>{head}</b>{ctl(i)}</header><div className="cols">{inner}</div></div>;

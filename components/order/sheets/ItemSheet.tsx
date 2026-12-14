@@ -9,7 +9,7 @@ import { needStore, markAdded } from '@/lib/order/actions';
 import { openBag } from '@/lib/order/bag-actions';
 import { openBuilder, openZoom } from '@/lib/order/dish-actions';
 import { comboSum, comboWaits, addCombo, comboName } from '@/lib/order/dish/combo';
-import { I } from '../bits';
+import { I, OfferRows } from '../bits';
 import { Head, ComboRow, SharpImg, Qty, ReqNote, PrefChips } from '../dish/parts';
 
 const COLS = ['one', 'one', 'two', 'three', 'four'];
@@ -44,6 +44,7 @@ export default function ItemSheet({ st: IS }: { st: any }) {
     </div>
     <div className="sh-body" id="is">
       <p className="it-d">{it.d}</p>
+      <OfferRows it={it} />
       <div className="grp"><p className="k">Size</p><div className={'picks ' + COLS[sizes.length]} role="radiogroup" aria-label="Size" id="is-sizes">{sizes.map(({ s, i }: any) => <button key={i} type="button" className="pk" role="radio" aria-checked={i === sz} data-act="is-size" data-i={i} onClick={() => setSize(i)}><b>{s.in}</b><span>{s.n}</span><small>{money(unit({ ...l, cfg: { ...cfg, size: i, crust: 'ny' } }))}</small></button>)}</div></div>
       <div className="grp"><p className="k">Crust</p><div className={'picks ' + COLS[crusts.length]} role="radiogroup" aria-label="Crust" id="is-crust">{crusts.map((c: any) => { const okc = !c.only || c.only.includes(sz); return <button key={c.k} type="button" className="pk" role="radio" aria-checked={cfg.crust === c.k} data-act="is-crust" data-k={c.k} {...(okc ? {} : { 'data-off': '1' })} onClick={() => setCrust(c.k)}><span>{c.n}</span><small>{!okc ? c.note.split(',')[0].replace(/”/g, ' inch').replace(/ & /, ' and ') + ' only. Tap to switch size.' : D.crustAdd(c, it) ? '+' + money(D.crustAdd(c, it)) : 'Included'}</small></button>; })}</div></div>
       <button className="tops-row" type="button" data-act="is-edit" onClick={() => openBuilder({ id: it.id, cfg: IS.cfg, editUid: IS.editUid, qty: IS.qty, step: 4, sel: IS.cb ? [...IS.cb.sel] : [] })}><span className="stack-imgs">{tops.length ? tops.slice(0, 4).map(k => <img key={k} src={topImg(k)} alt="" />) : <img src={topImg('pepperoni')} alt="" />}</span><span className="grow"><b style={{ font: '700 14px/1.15 var(--sans)', display: 'block' }}>{tops.length ? `${tops.length} topping${tops.length > 1 ? 's' : ''} on it` : it.id === 'cheese' ? 'Cheese pizza' : 'No extra toppings'}</b><small style={{ display: 'block', font: '500 12px/1.3 var(--sans)', color: 'var(--mute)' }}>Remove, add or go half-and-half</small></span><span className="link">Edit</span></button>
