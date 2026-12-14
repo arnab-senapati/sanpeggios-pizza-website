@@ -4,12 +4,13 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   S, D, R, ITEM, STORE, LIVE, P, money, dealStop, pic, readyAt, asapOK, liveOrders, fmtT, fmtDay, opensLbl, busyNow, prep, verb, shutTxt,
-  out, needs, quickLine, quickQty, sig, favOf, fromPrice, metaTxt, rwGift, unit, lineImg, shortName, lsrc, dietOf, wall, here, onlyTxt, lineRows, QTY_MAX,
+  out, needs, quickLine, quickQty, sig, favOf, fromPrice, metaTxt, rwGift, unit, lineImg, shortName, lsrc, dietOf, wall, here, onlyTxt, lineRows, QTY_MAX, keepCode, typedCodes, save,
 } from '@/lib/order/engine';
 import { hoursTxt } from '@/lib/cms/deal';
-import { ui } from '@/lib/order/ui';
+import { ui, emitUI, toast } from '@/lib/order/ui';
 import { quickAdd, quickDec, heart, reorder, setDiet, addFav } from '@/lib/order/actions';
-import { openItem, openBuilder, openDeal, addDeal, adSrc, dealAct } from '@/lib/order/dish-actions';
+import { openItem, openBuilder, openDeal, addDeal, adSrc, hasAd, dealAct } from '@/lib/order/dish-actions';
+import { offerTag, dishOffers } from '@/lib/order/offers';
 import { openStore } from '@/lib/order/dish-actions';
 
 export const I = ({ n, c = '' }: { n: string; c?: string }) => <svg className={'i' + (c ? ' ' + c : '')} aria-hidden="true"><use href={'#i-' + n} /></svg>;
@@ -95,7 +96,7 @@ export function ItemCard({ it, i, hidden }: { it: any; i: number; hidden?: boole
       <button className="item-hit" type="button" data-act="item" data-id={it.id} aria-label={`${it.n}: see sizes and options`} onClick={() => openItem(it.id)} />
       {so ? <span className="badge so">{here(it) ? 'Sold out today' : 'Not at this store'}</span> : it.tag ? <span className="badge">{it.tag}</span> : null}
       <HeartBtn it={it} />
-      <div className={'ph' + (it.flat ? ' flat' : '')}>{it.img ? <img src={img(it.img)} alt={it.n} loading="lazy" decoding="async" width={360} height={360} /> : <span className="mark" aria-hidden="true">{it.mark}</span>}</div>
+      <div className={'ph' + (it.flat ? ' flat' : '')}>{it.img ? <img src={img(it.img)} alt={it.n} loading="lazy" decoding="async" width={360} height={360} /> : <span className="mark" aria-hidden="true">{it.mark}</span>}{ui.mounted && !so && offerTag(it, S.store || null) ? <OfferTag /> : null}</div>
       <h3>{it.n}</h3>{it.only && !(ui.mounted && S.store) ? <p className="meta only">{onlyTxt(it)}</p> : null}<p className="meta tops">{it.d || metaTxt(it)}</p>
       <div className="pr"><span className="price">{fromPrice(it)}</span><AddCtl it={it} /></div>
     </article>
@@ -109,10 +110,38 @@ export function AdCard({ d, i }: { d: any; i: number }) {
   return (
     <article className="adcard fx" style={{ '--d': `${(i % 4) * 60}ms` } as CSSProperties} data-id={d.id}>
       <button className="ad-hit" type="button" data-act="deal-open" data-id={d.id} aria-label={`${d.title}: see the offer`} onClick={() => openDeal(d.id)} />
-      <img src={adSrc(d)} alt={`${d.title}. ${d.line}`} width={360} height={450} {...(i < 2 ? {} : { loading: 'lazy' as const, fetchPriority: 'low' as const })} decoding="async" />
+      {hasAd(d) ? <img src={adSrc(d)} alt={`${d.title}. ${d.line}`} width={360} height={450} {...(i < 2 ? {} : { loading: 'lazy' as const, fetchPriority: 'low' as const })} decoding="async" /> : <AdDrawn d={d} />}
       <div className="ad-foot"><span className="ad-tag">{ui.mounted && !d.dine && hoursTxt(d) && dealStop({ ...d, modes: [] }) ? hoursTxt(d) : d.tag}</span><button className="chip add" type="button" data-act="deal" data-id={d.id} onClick={e => { const c = e.currentTarget.closest('.adcard'); punch(c); addDeal(d.id, c?.querySelector('img')); }}>{dealAct(d)}</button></div>
     </article>
   );
+}
+
+// the card of a deal saved without a picture: its own words on the brand red
+export const AdDrawn = ({ d }: { d: any }) => <div className="ad-drawn" role="img" aria-label={`${d.title}. ${d.line || ''}`}><span className="otag"><I n="tag" />Offer</span><b>{d.title}</b>{d.line ? <small>{d.line}</small> : null}</div>;
+// the red OFFER tag on a dish's picture (as on the stores' Toast site)
+export const OfferTag = () => <span className="otag"><I n="tag" />Offer</span>;
+// a dish that is an offer of its own (a combo made as a dish), next to the deal cards at the top of the menu
+export function OfferCard({ it, i }: { it: any; i: number }) {
+  return (
+    <article className="adcard dish fx" style={{ '--d': `${(i % 4) * 60}ms` } as CSSProperties} data-id={it.id}>
+      <button className="ad-hit" type="button" data-act="item" data-id={it.id} aria-label={`${it.n}: see the offer`} onClick={() => openItem(it.id)} />
+      <span className="ad-ph">{it.img ? <img src={img(it.img)} alt={it.n} width={360} height={360} loading="lazy" decoding="async" /> : <span className="mark" aria-hidden="true">{it.mark}</span>}<OfferTag /></span>
+      <b className="ad-n">{it.n}</b>
+      <div className="ad-foot"><span className="ad-tag">{fromPrice(it)}</span><button className="chip add" type="button" data-act="item" data-id={it.id} onClick={() => openItem(it.id)}>Choose</button></div>
+    </article>
+  );
+}
+// in a dish's sheet: the offers running on it, a code to keep for the bag or a deal the bag applies by itself
+export function OfferRows({ it }: { it: any }) {
+  const ds = dishOffers(it, S.store || null); if (!ds.length) return null;
+  const have = typedCodes();
+  return <div className="offers-on" role="group" aria-label="Offers on this dish">{ds.map((d: any) => <div className="offer-row" key={d.id}>
+    <span className="otag"><I n="tag" />Offer</span>
+    <span className="grow"><b>{d.title}</b>{d.line ? <small>{d.line}</small> : null}</span>
+    {d.code ? (have.includes(d.code) ? <span className="chip on" data-code={d.code}><I n="check" />{d.code} saved</span>
+      : <button className="chip" type="button" data-act="offer-code" data-code={d.code} onClick={() => { keepCode(d.code); save(); emitUI(); toast({ img: d.img, t: `${d.code} is saved on your bag`, s: 'It comes off as soon as your bag has what the offer needs.', ms: 3200, top: true }); }}>Use {d.code}</button>)
+      : <small className="by-itself">Comes off in your bag by itself</small>}
+  </div>)}</div>;
 }
 
 // ------------------------------------------------------------------ catering card in the menu

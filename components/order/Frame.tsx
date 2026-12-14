@@ -99,6 +99,7 @@ export function Rail() {
   return (
     <aside className="rail" id="rail" aria-label="Menu categories">
       <p className="k">Menu</p>
+      <a className="cat offers" href={P('menu/offers')} data-cat="offers"><span className="cat-ic" aria-hidden="true"><I n="tag" /></span>Offers</a>
       {D.cats.map((c: any) => <a key={c.k} className="cat" href={P('menu/' + c.k)} data-cat={c.k}><img src={pic(c.img)} alt="" loading="lazy" fetchPriority="low" decoding="async" />{c.n}</a>)}
       <a className="cat" href={P('deals')}><img src={pic('pepperoni')} alt="" loading="lazy" fetchPriority="low" decoding="async" />Deals</a>
       <a className="cat" href="/catering" data-ct><img src="/assets/img/app/spread-s.webp" alt="" loading="lazy" fetchPriority="low" decoding="async" />Catering</a>

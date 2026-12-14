@@ -1441,3 +1441,56 @@ body[data-view="build"] .toast { bottom: calc(180px + var(--safe)); }
 /* 20 of one dish is the most online: the + dims and the line says so */
 .mini-q button.at-max, .qstep button.at-max { opacity: .32; }
 .line .l-max { display: block; margin-top: 4px; font: 600 12px/1.35 var(--sans); color: var(--red-d); }
+
+/* offers: the red OFFER tag on a dish's picture, the offers on a dish in its sheet, dishes that are offers next to the deal cards */
+.otag { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px 5px 6px; border-radius: 7px; background: var(--red); color: #fff; font: 800 10px/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; box-shadow: 0 4px 10px rgba(227, 6, 19, .22); pointer-events: none; }
+.otag svg.i { width: 12px; height: 12px; stroke-width: 2.6; }
+.item .ph .otag { position: absolute; left: -2px; bottom: 2px; z-index: 2; }
+.offers-sec { scroll-margin-top: calc(var(--hdr) + 66px); }
+.offers-on { display: grid; gap: 8px; margin-top: 12px; }
+.offer-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px 10px; padding: 12px; border-radius: 14px; background: #FFF4F2; box-shadow: inset 0 0 0 1.5px rgba(227, 6, 19, .18); }
+.offer-row .otag { flex: none; box-shadow: none; margin-top: 1px; }
+.offer-row > .chip, .offer-row > .by-itself { grid-column: 2; justify-self: start; }
+.offer-row .grow { min-width: 0; }
+.offer-row b { display: block; font: 700 14px/1.2 var(--sans); }
+.offer-row small { display: block; font: 500 12px/1.3 var(--sans); color: var(--mute); margin-top: 2px; }
+.offer-row .chip { flex: none; min-height: 36px; padding: 0 12px; font-size: 12.5px; }
+.offer-row .chip.on { background: var(--green); }
+.offer-row .chip .i { width: 15px; height: 15px; }
+.offer-row .by-itself { margin: 0; font-weight: 700; color: var(--green); }
+.adcard.dish .ad-ph { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 4.2; background: var(--cream); }
+.adcard.dish .ad-ph img { width: 82%; height: 82%; aspect-ratio: auto; object-fit: contain; background: none; filter: drop-shadow(0 12px 12px rgba(77, 32, 28, .2)); }
+.adcard.dish .ad-ph .otag { position: absolute; left: 10px; top: 10px; }
+.adcard.dish .ad-ph .mark { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--cream); font: 900 46px/1 var(--disp); }
+.adcard.dish .ad-n { display: block; padding: 10px 12px 0; font: 900 18px/.98 var(--disp); text-transform: uppercase; min-height: 2.1em; }
+.adcard.dish .ad-tag { color: var(--ink); }
+.cat .cat-ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--red); color: #fff; flex: none; }
+.cat .cat-ic svg.i { width: 18px; height: 18px; }
+.rail .cat .cat-ic { width: 32px; height: 32px; }
+
+/* a deal's choices: required until chosen, "Select soda" / "Select flavour" with nothing picked, extra toppings by half */
+.req.ok { color: var(--green); display: inline-flex; align-items: center; gap: 3px; }
+.req.ok svg.i { width: 13px; height: 13px; stroke-width: 3; }
+.field > span .req { font-style: normal; font-weight: 800; color: var(--red); margin-left: 4px; letter-spacing: .06em; }
+.field > span .req.ok { color: var(--green); }
+.field.pick select:has(option[value=""]:checked) { color: var(--mute); }
+.ds-side .field.pick, .grp .field.pick + .field.pick { margin-top: 0; }
+.opt:disabled { opacity: 1; cursor: default; }
+.seg.xt-at { margin-top: 10px; }
+.seg.xt-at > button { height: 38px; font-size: 13px; gap: 6px; }
+.hf { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; flex: none; }
+.hf.whole { background: currentColor; }
+.hf.left { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.hf.right { background: linear-gradient(90deg, transparent 50%, currentColor 50%); }
+.xtops .chip.there { background: #F4ECE6; box-shadow: inset 0 0 0 1.5px var(--line2); }
+.xtops .chip small { font: 700 10px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.xt-sum { display: grid; gap: 3px; margin: 10px 2px 0; font: 500 12.5px/1.35 var(--sans); color: var(--mute); }
+.xt-sum b { color: var(--ink); font-weight: 700; }
+
+/* a deal saved without a picture: its own words on the brand red, the same 4:5 as the posters */
+.adcard .ad-drawn { display: flex; flex-direction: column; gap: 10px; aspect-ratio: 4 / 5; padding: 14px 14px 16px; background: radial-gradient(120% 80% at 100% 0%, #FF3A2E 0%, var(--red) 45%, var(--red-d) 100%); color: #fff; overflow: hidden; }
+.adcard .ad-drawn .otag { align-self: flex-start; background: #fff; color: var(--red); box-shadow: none; }
+.adcard .ad-drawn b { flex: none; margin-top: auto; font: 900 27px/.94 var(--disp); text-transform: uppercase; letter-spacing: .005em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.adcard .ad-drawn small { flex: none; font: 500 12.5px/1.3 var(--sans); color: rgba(255, 255, 255, .88); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.res .res-tag { flex: none; width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; background: var(--red); color: #fff; }
+.res .res-tag .i { width: 22px; height: 22px; }

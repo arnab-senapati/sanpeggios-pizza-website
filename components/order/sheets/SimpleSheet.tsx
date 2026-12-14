@@ -10,7 +10,7 @@ import { openBag } from '@/lib/order/bag-actions';
 import { openZoom } from '@/lib/order/dish-actions';
 import { comboSum, comboWaits, addCombo, comboName } from '@/lib/order/dish/combo';
 import { sharpen, replay } from '@/lib/order/dish/util';
-import { I } from '../bits';
+import { I, OfferRows } from '../bits';
 import { Head, ComboRow, Qty, ReqNote } from '../dish/parts';
 
 // a new size: answers that do not come in it are taken off (a pick-one question goes back to its first answer that does)
@@ -39,6 +39,7 @@ function Simple({ SI }: { SI: any }) {
     </div>
     <div className="sh-body" id="si">
       <p className="it-d">{it.d}</p>
+      <OfferRows it={it} />
       {it.groups.map((g0: any) => {
         const g = { ...g0, ch: g0.ch.map((c: any, i: number) => ({ ...c, i })).filter((c: any) => D.choiceOK(c, si)) }; if (!g.ch.length) return null;
         if (g.one && g.ch.length < 2 && g0.ch.length < 2) return null;
