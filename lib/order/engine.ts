@@ -232,6 +232,8 @@ function lineText(l) {
   }
   return '';
 }
+// a deal ordered before the breadsticks question existed always came with breadsticks (an old bag, or Order again)
+export const breadAns = (v: any) => v == null ? 'yes' : v || '';
 export function dealDesc(l) {
   const d = DEAL[l.id], v = l.cfg.p || [];
   if (!d || !d.parts) return '';
@@ -243,7 +245,7 @@ export function dealDesc(l) {
   const side = (v: any) => { v = v || {}; if (v.k === 'none') return 'No side'; const sd = D.SIDES.find(x => x.k === v.k); if (!sd) return 'Side not chosen'; return sd.n + (sd.wings ? `, ${v.f || 'flavour not chosen'}` : '') + (+v.dip > 0 ? ` + ${+v.dip > 1 ? v.dip + ' × ' : ''}${sd.dip.toLowerCase()}` : ''); };
   const own = (p: any, v: any) => { v = v || {}; if (v.c === -1) return `${p.n}: no, thanks`; const ch = (p.ch || [])[v.c]; return ch ? `${p.n}: ${ch.n}${ch.then ? ', ' + (v.f || 'flavour not chosen') : ''}` : `${p.n}: not chosen`; };
   return d.parts.map((p, i) => p.kind === 'spec' ? `${p.n}: ${ITEM[v[i]] ? ITEM[v[i]].n : 'not chosen'}${extra(i)}` : p.kind === 'soda' ? (v[i] === 'none' ? 'No soda' : v[i] ? `2-litre ${v[i]}` : '2-litre soda not chosen') : p.kind === 'flav' ? `${p.n}: ${v[i] || 'flavour not chosen'}` : p.kind === 'side' ? side(v[i])
-    : p.kind === 'bread' ? (v[i] === 'yes' ? 'Breadsticks' : v[i] === 'no' ? 'No breadsticks' : 'Breadsticks not chosen') : p.kind === 'own' ? own(p, v[i])
+    : p.kind === 'bread' ? (breadAns(v[i]) === 'yes' ? 'Breadsticks' : breadAns(v[i]) === 'no' ? 'No breadsticks' : 'Breadsticks not chosen') : p.kind === 'own' ? own(p, v[i])
     : `${sz === 2 ? p.n.replace('Large p', 'P') : p.n}: ${(v[i] || ['']).filter(Boolean).join(' & ') || 'Cheese'}${extra(i)}`).join(' · ') + (c.note ? ` · Note: “${c.note}”` : '');
 }
 export const sig = l => l.kind + '|' + l.id + '|' + JSON.stringify(l.cfg || {}) + (l.free ? '|f' : '') + (l.kind === 'fixed' ? l.n + l.unit : '');

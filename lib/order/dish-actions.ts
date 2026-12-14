@@ -3,7 +3,7 @@
 // openCater and openZoom in the old site/js/app.js. The open sheet's working state (the old IS, SI, DS, SS, UP and CB)
 // travels with the sheet as its "st" prop; the builder's (the old B) is kept in dish/build.ts.
 import {
-  S, D, ITEM, DEAL, keepCode, tryCode, lineFits, dealStop, pic, clone, track, combosFor, pizzaCfg, simpleCfg, needs, lineTitle, upSeen, save, addLine, totals, money, dealDesc, nearest, here,
+  S, D, ITEM, DEAL, keepCode, tryCode, lineFits, dealStop, pic, clone, track, combosFor, pizzaCfg, simpleCfg, needs, lineTitle, upSeen, save, addLine, totals, money, dealDesc, nearest, here, breadAns,
 } from './engine';
 import { openSheet, closeSheet, go, toast, sheetOpen, reduce } from './ui';
 import { crew, fly } from './fx';
@@ -149,7 +149,7 @@ export function dealNeeds(d: any, cfg: any): { i: number; t: string } | null {
     if (x.kind === 'spec' && !(ITEM[v] && here(ITEM[v]))) return { i, t: 'a pizza' };
     if (x.kind === 'soda' && !v) return { i, t: 'a soda' };
     if (x.kind === 'flav' && !v) return { i, t: 'a flavour' };
-    if (x.kind === 'bread' && !v) return { i, t: 'breadsticks or none' };
+    if (x.kind === 'bread' && !breadAns(v)) return { i, t: 'breadsticks or none' };
     if (x.kind === 'side') { const sd = D.SIDES.find((s: any) => s.k === (v || {}).k); if (!(v || {}).k) return { i, t: 'a side' }; if (sd && sd.wings && !v.f) return { i, t: 'a wing flavour' }; }
     if (x.kind === 'own') { const c = (v || {}).c; if (c == null) return { i, t: x.n.toLowerCase() }; const ch = x.ch[c]; if (ch && ch.then && !v.f) return { i, t: ch.then === 'soda' ? 'a soda' : 'a flavour' }; }
   }
