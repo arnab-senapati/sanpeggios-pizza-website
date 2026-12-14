@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 // breadsticks or not, the deal's own lists), nothing chosen for the customer,
 // the combo row and the Add deal button; a code deal adds its code, a dine-in deal only explains itself.
 // The old openDeal / dealFoot; addDeal is in lib/order/dish-actions.ts.
-import { D, ITEM, money, unit, here, dealStop } from '@/lib/order/engine';
+import { D, ITEM, money, unit, here, dealStop, breadAns } from '@/lib/order/engine';
 import { whenTxt, modesTxt } from '@/lib/cms/deal';
 import { closeSheet, emitUI } from '@/lib/order/ui';
 import { addDeal, adSrc, hasAd, SODAS, FLAVS, dealNeeds } from '@/lib/order/dish-actions';
@@ -61,7 +61,7 @@ function SidePick({ DS, i, n }: { DS: any; i: number; n: string }) {
 }
 // breadsticks with the deal, or none
 function BreadPick({ DS, i, n }: { DS: any; i: number; n: string }) {
-  const p = DS.cfg.p, v = p[i] || '';
+  const p = DS.cfg.p, v = breadAns(p[i]);
   return <div className="grp" data-part={i}><p className="k">{n} <Req ok={!!v} /></p><div role="radiogroup" aria-label={n}>{[['yes', 'Breadsticks', 'Included'], ['no', 'No breadsticks, thanks', '']].map(([k, t, e]) => <button key={k} type="button" className="opt one" role="radio" aria-checked={v === k} data-act="ds-bread" data-i={i} data-k={k} onClick={() => { p[i] = k; emitUI(); }}><span className="box"><I n="check" /></span>{t}<em>{e}</em></button>)}</div></div>;
 }
 // a list of the deal's own, made in the admin (boneless or traditional wings, breadsticks only): one answer, maybe "no, thanks",
