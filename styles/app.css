@@ -1494,3 +1494,28 @@ body[data-view="build"] .toast { bottom: calc(180px + var(--safe)); }
 .adcard .ad-drawn small { flex: none; font: 500 12.5px/1.3 var(--sans); color: rgba(255, 255, 255, .88); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .res .res-tag { flex: none; width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; background: var(--red); color: #fff; }
 .res .res-tag .i { width: 22px; height: 22px; }
+
+/* ------------------------------------------------------------------ sold out: the dish stays on the menu with something to have instead */
+.item .try-alt { position: relative; z-index: 2; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 34px; margin-top: 8px; padding: 6px 10px; border-radius: 11px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--red); color: var(--red); font: 600 12.5px/1.2 var(--sans); text-align: left; }
+.item .try-alt span { flex: none; }
+.item .try-alt b { flex: 1 1 auto; min-width: 0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .try-alt .i { flex: none; width: 15px; height: 15px; }
+.item .try-alt:active { background: #FFF1F1; }
+.sheet.sold-sh { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.sheet.sold-sh > .sh-x, .sold-sh .sh-x { position: absolute; top: 14px; right: 14px; z-index: 3; }
+.so-top { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 176px; margin-top: -4px; overflow: hidden; }
+.so-top img { height: 196px; width: auto; margin: 0 0 -20px 64px; -webkit-mask-image: linear-gradient(#000 72%, transparent 98%); mask-image: linear-gradient(#000 72%, transparent 98%); }
+.so-oops { position: absolute; left: var(--gut, 20px); top: 22px; font: 400 52px/1 var(--disp); color: var(--red); letter-spacing: .01em; rotate: -6deg; }
+.so-body { overflow-y: auto; padding: 0 var(--gut, 20px) 18px; text-align: center; }
+.so-body h2.disp { font-size: 30px; line-height: 1.02; margin: 4px 0 0; color: var(--ink2); text-wrap: balance; }
+.so-s { margin: 8px auto 16px; max-width: 34ch; font: 500 14.5px/1.4 var(--sans); color: var(--ink); opacity: .85; }
+.so-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; }
+.so-picks.one { grid-template-columns: 1fr; }
+.so-pick { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 12px 12px 12px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.so-pick .so-hit { position: absolute; inset: 0; border-radius: inherit; }
+.so-pick .k { margin: 0; font: 700 10.5px/1.2 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--green); }
+.so-pick > b { margin-top: 6px; font: 700 15.5px/1.2 var(--sans); color: var(--ink2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.so-pick .so-pr { margin: 4px 0 12px; font: 500 13.5px/1.2 var(--sans); color: var(--mute); }
+.so-pick .btn { position: relative; z-index: 1; margin-top: auto; width: 100%; height: 42px; border-radius: 999px; }
+.so-back { margin-top: 14px; border-radius: 999px; height: 50px; }
+@media (min-width: 900px) { .so-top { height: 204px; padding-top: 12px; } .so-top img { height: 206px; } }

@@ -342,6 +342,22 @@ export const dietOf = it => { const txt = (it.n + ' ' + it.d + ' ' + (it.tops ||
 export const shortName = l => l.kind === 'deal' ? DEAL[l.id].title : (l.kind === 'pizza' || l.kind === 'byo') ? `${D.sizes[l.cfg.size].n} ${ITEM[l.id].id === 'byo' ? 'build-your-own' : ITEM[l.id].n}` : lineTitle(l);
 export const bagDay = () => { if (!bagOld) return ''; const a = wall(Date.now()), b = wall(bagOld), n = Math.round((Date.UTC(a.y, a.mo, a.d) - Date.UTC(b.y, b.mo, b.d)) / 864e5); return n < 1 ? '' : n === 1 ? 'yesterday' : new Date(bagOld).toLocaleDateString('en-US', { weekday: 'long', timeZone: TZ }); };
 export const subFor = it => { const p0 = unit(quickLine(it)); return D.items.filter(x => x.id !== it.id && x.id !== 'byo' && !x.off && !out(x) && !needs(x).length && (x.sec === it.sec || D.mcat(x) === D.mcat(it))).sort((a, b) => (a.sec === it.sec ? 0 : 1) - (b.sec === it.sec ? 0 : 1) || Math.abs(unit(quickLine(a)) - p0) - Math.abs(unit(quickLine(b)) - p0))[0] || null; };
+// what to suggest while a dish is sold out (or not made at this store): the closest match and a fan favorite, never the same dish.
+// Closest: the dish the store chose for it in the admin; else the same part of the menu, most toppings in common, meat or meat-free
+// alike, the same small heading, nearest in price. Fan favorite: one the store marked as a fan favorite in that part of the menu;
+// else, for pizzas, the first of the Neighborhood Favorites ("our most popular pies"); else the first dish of that part of the menu.
+const meaty = (x: any) => (x.tops || []).some((k: string) => { const t = D.tops.find((y: any) => y.k === k); return MEAT.test((t ? t.n : k).toLowerCase()); });
+export function insteadOf(it: any): { close: any; fan: any } {
+  const ok = (x: any) => x && x.id !== it.id && x.id !== 'byo' && !x.off && !out(x), cat = D.mcat(it), pizza = it.kind === 'pizza';
+  const same = D.items.filter((x: any) => ok(x) && (D.mcat(x) === cat || (pizza && x.kind === 'pizza')));
+  const p0 = unit(quickLine(it)), mine = new Set(it.tops || []), m0 = meaty(it);
+  const score = (x: any) => (x.tops || []).filter((k: string) => mine.has(k)).length * 2 + (pizza && meaty(x) === m0 ? 2 : 0) + (x.sec === it.sec ? 1 : 0) + (D.mcat(x) === cat ? 1 : 0);
+  const chosen = it.alt && ok(ITEM[it.alt]) ? ITEM[it.alt] : null;
+  const close = chosen || [...same].sort((a, b) => score(b) - score(a) || Math.abs(unit(quickLine(a)) - p0) - Math.abs(unit(quickLine(b)) - p0))[0] || null;
+  const left = same.filter((x: any) => !close || x.id !== close.id);
+  const fan = left.find((x: any) => x.fan && D.mcat(x) === cat) || left.find((x: any) => x.fan) || (pizza ? left.find((x: any) => D.mcat(x) === 'favorites') : null) || left.find((x: any) => D.mcat(x) === cat) || left[0] || null;
+  return { close, fan };
+}
 export const swapCfg = (l, it) => { const q = quickLine(it); if ((l.kind === 'pizza' || l.kind === 'byo') && (it.kind === 'pizza' || it.kind === 'byo') && l.cfg && D.sizes[l.cfg.size]) return { ...q.cfg, size: l.cfg.size }; return q.cfg; };
 export const comboOff = () => { try { return !!sessionStorage.getItem('sp:no-combo'); } catch (e) { return false; } };
 export const digits = s => String(s || '').replace(/\D/g, '');
