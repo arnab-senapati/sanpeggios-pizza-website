@@ -3,7 +3,7 @@
 // openCater and openZoom in the old site/js/app.js. The open sheet's working state (the old IS, SI, DS, SS, UP and CB)
 // travels with the sheet as its "st" prop; the builder's (the old B) is kept in dish/build.ts.
 import {
-  S, D, ITEM, DEAL, keepCode, tryCode, lineFits, dealStop, pic, clone, track, combosFor, pizzaCfg, simpleCfg, needs, lineTitle, upSeen, save, addLine, totals, money, dealDesc, nearest, here, breadAns,
+  S, D, ITEM, DEAL, keepCode, tryCode, lineFits, dealStop, pic, clone, track, combosFor, pizzaCfg, simpleCfg, needs, lineTitle, upSeen, save, addLine, totals, money, dealDesc, nearest, here, breadAns, out,
 } from './engine';
 import { openSheet, closeSheet, go, toast, sheetOpen, reduce } from './ui';
 import { crew, fly } from './fx';
@@ -20,8 +20,10 @@ const W: { DS: any } = { DS: null };
 
 // ------------------------------------------------------------------ dishes
 export function openItem(id: string, editUid?: string | null) {
-  if (!editUid) track('item_viewed', { item_id: id });
   const it = ITEM[id]; if (!it) return;
+  // sold out today, or not made at this store: it stays on the menu, and opens the dishes to have instead
+  if (!editUid && it.id !== 'byo' && out(it)) { track('sold_out_viewed', { item_id: id }); return openSheet('sold', { id }, { label: `${it.n} is sold out`, cls: 'sold-sh' }); }
+  if (!editUid) track('item_viewed', { item_id: id });
   const l = editUid ? S.cart.find((x: any) => x.uid === editUid) : null; railOn(D.mcat(it));
   const cb: Combo | null = l || it.id === 'byo' ? null : { ids: combosFor([id]), sel: [] };
   let st: any = null;

@@ -4,7 +4,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   S, D, R, ITEM, STORE, LIVE, P, money, dealStop, pic, readyAt, asapOK, liveOrders, fmtT, fmtDay, opensLbl, busyNow, prep, verb, shutTxt,
-  out, needs, quickLine, quickQty, sig, favOf, fromPrice, metaTxt, rwGift, unit, lineImg, shortName, lsrc, dietOf, wall, here, onlyTxt, lineRows, QTY_MAX, keepCode, typedCodes, save,
+  out, needs, quickLine, quickQty, sig, favOf, fromPrice, metaTxt, rwGift, unit, lineImg, shortName, lsrc, dietOf, wall, here, onlyTxt, lineRows, QTY_MAX, keepCode, typedCodes, save, insteadOf, track,
 } from '@/lib/order/engine';
 import { hoursTxt } from '@/lib/cms/deal';
 import { ui, emitUI, toast } from '@/lib/order/ui';
@@ -99,8 +99,14 @@ export function ItemCard({ it, i, hidden }: { it: any; i: number; hidden?: boole
       <div className={'ph' + (it.flat ? ' flat' : '')}>{it.img ? <img src={img(it.img)} alt={it.n} loading="lazy" decoding="async" width={360} height={360} /> : <span className="mark" aria-hidden="true">{it.mark}</span>}{ui.mounted && !so && offerTag(it, S.store || null) ? <OfferTag /> : null}</div>
       <h3>{it.n}</h3>{it.only && !(ui.mounted && S.store) ? <p className="meta only">{onlyTxt(it)}</p> : null}<p className="meta tops">{it.d || metaTxt(it)}</p>
       <div className="pr"><span className="price">{fromPrice(it)}</span><AddCtl it={it} /></div>
+      {so && ui.mounted ? <TryInstead it={it} /> : null}
     </article>
   );
+}
+// a sold-out dish keeps its place on the menu and points to the closest match (its card opens both suggestions)
+function TryInstead({ it }: { it: any }) {
+  const { close } = insteadOf(it); if (!close) return null;
+  return <button className="try-alt" type="button" data-act="item" data-id={close.id} aria-label={`${it.n} is sold out. Try ${close.n} instead`} onClick={() => { track('sold_out_look', { item_id: it.id, instead: close.id }); openItem(close.id); }}><span>Try</span><b>{close.n}</b><I n="right" /></button>;
 }
 
 // ------------------------------------------------------------------ deal cards (the ad artwork with its button)

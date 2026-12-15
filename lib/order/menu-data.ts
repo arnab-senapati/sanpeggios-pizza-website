@@ -269,7 +269,7 @@ export function createMenu(cms?: any): any {
     const LEG = { wings: 'wings', breads: 'wings', salads: 'wings', extras: 'wings', pastas: 'pasta', calzones: 'pasta', subs: 'pasta', desserts: 'sweets', beverages: 'sweets' };
     const its = [...c.dishes].sort(by).filter(d => CAT[d.section]).map(d => {
       const i: any = { id: d.key, cat: d.kind === 'simple' ? LEG[d.section] || 'wings' : d.key === 'byo' ? 'build' : 'pizza', mc: d.section, sec: d.group || CAT[d.section].n, kind: d.kind, n: d.name, d: d.description || '', img: photo(d, d.image || 'cheese'), off: !!d.hidden || CAT[d.section].off, out: d.soldOut || [] };
-      if (d.photo && d.photo.opaque) i.flat = true; if (d.badge) i.tag = d.badge; if (d.offerTag === 'on' || d.offerTag === 'off') i.offer = d.offerTag; if (d.small) i.small = true; if (d.stores && d.stores.length) i.only = d.stores;
+      if (d.photo && d.photo.opaque) i.flat = true; if (d.badge) i.tag = d.badge; if (d.offerTag === 'on' || d.offerTag === 'off') i.offer = d.offerTag; if (d.small) i.small = true; if (d.stores && d.stores.length) i.only = d.stores; if (d.suggest && d.suggest !== d.key) i.alt = d.suggest; if (d.fan) i.fan = true;
       if (d.kind === 'pizza') { i.tops = d.toppings || []; i.prices = (d.prices || []).map(Number); if (d.sauce && d.sauce !== 'Homemade red') i.sauce = d.sauce; const pf = (d.prefs || []).map(x => x && typeof x === 'object' ? x.name : x).filter(Boolean); if (pf.length) i.prefs = pf; if (i.prices.length !== 4 || !i.prices.some(p => p > 0) || !i.prices.every(p => p >= 0)) return null; }
       else if (d.kind === 'byo') i.preset = d.toppings || [];
       else {
