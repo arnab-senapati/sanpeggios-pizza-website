@@ -11,7 +11,7 @@ import { bump } from './fx';
 import { needStore, blocked, toggleFav } from './actions';
 import { openItem, openDeal } from './dish-actions';
 import { JOIN_PTS, addPts, signOut } from './account';
-import { askPromo, countedDeals, spend, forgetSpent, findCode, type Refusal } from './promo';
+import { askPromo, askStock, countedDeals, spend, forgetSpent, findCode, type Refusal } from './promo';
 
 const smooth = (): ScrollBehavior => reduce() ? 'auto' : 'smooth';
 // as the stores' Toast rewards: 25 points just for signing up, then a point for every dollar (kept with the accounts)
@@ -229,8 +229,21 @@ export function place(wallet: string | null, who?: any) {
       }
       claim = r.id || '';
     }
+    // dishes the store counts today are taken from its count now, so the last one is never sold twice
+    let took = '';
+    const counted = LIVE ? S.cart.filter((l: any) => l.kind !== 'fixed' && l.kind !== 'deal' && ITEM[l.id] && D.left(ITEM[l.id], S.store) != null).map((l: any) => ({ ref: 'dish:' + l.id, n: l.qty || 1 })) : [];
+    if (counted.length) {
+      const r = await askStock('take', { store: S.store, lines: counted });
+      if (!r || r.ok !== true) {
+        PLACING = false; closeSheet(); if (claim) void askPromo('release', { id: claim });
+        const sh = (r && r.short) || [], names = sh.map((x: any) => { const it = ITEM[x.ref.slice(5)]; return it ? (x.left ? `${it.n} (only ${x.left} left)` : `${it.n} (sold out)`) : ''; }).filter(Boolean);
+        coAlert('tag', names.length ? `${st.n} has run low: ${names.join(', ')}.` : 'We could not check what is left, so nothing was sent or charged.', names.length ? 'Change how many in your bag, or choose something else. Nothing was sent or charged.' : 'Your order and details are still here. Please try again.', [{ cls: 'btn sm', label: names.length ? 'Open the bag' : 'Try again', act: 'place', run: () => (names.length ? openBag() : review(null)) }]);
+        return;
+      }
+      took = r.id || '';
+    }
     const t = totals(), ready = readyAt().getTime(), id = ++S.seq;
-    const o = { id, placed: Date.now(), hold: Date.now() + HOLD, code: t.code, typed: typedCodes(), promo: clone(S.promo || {}), ...(claim ? { claim } : {}), when: S.when, ready, mode: S.mode, store: S.store, addr: S.addr, lines: clone(S.cart), totals: t, name: who.name, phone: who.phone, pay: wallet || (!cardOn() ? 'Pay at pickup' : 'Card'), src: SRC, note: S.note || '', drop: S.mode === 'delivery' ? (S.drop || 'hand') : '', curb: S.mode !== 'delivery' && S.curb ? (S.car || '').trim() || 'Curbside' : '', skip: 0, scheduled: !!(S.when && S.when > Date.now()) };
+    const o = { id, placed: Date.now(), hold: Date.now() + HOLD, code: t.code, typed: typedCodes(), promo: clone(S.promo || {}), ...(claim ? { claim } : {}), ...(took ? { took } : {}), when: S.when, ready, mode: S.mode, store: S.store, addr: S.addr, lines: clone(S.cart), totals: t, name: who.name, phone: who.phone, pay: wallet || (!cardOn() ? 'Pay at pickup' : 'Card'), src: SRC, note: S.note || '', drop: S.mode === 'delivery' ? (S.drop || 'hand') : '', curb: S.mode !== 'delivery' && S.curb ? (S.car || '').trim() || 'Curbside' : '', skip: 0, scheduled: !!(S.when && S.when > Date.now()) };
     track('order_confirmed', { order_id: 'SP' + id, value: t.total, code: t.code || null, tip: t.tip, items: t.count, scheduled: o.scheduled, pay: o.pay });
     S.orders.unshift(o); S.orders = S.orders.slice(0, 20);
     if (S.profile) { const e = Math.floor(t.sub - t.disc), used = S.cart.some((l: any) => l.free) || t.rw; S.profile.points += e; addPts(e, `Order SP ${id}`); if (used) { S.profile.points -= R.reward; addPts(-R.reward, `Reward used · ${rwGift()}`); } } S.redeem = false;
@@ -273,6 +286,7 @@ export function cancelOrder(id: string | number) {
   if (!(o.hold > Date.now())) { toast({ t: 'It’s already in the kitchen', s: `Call ${STORE[o.store].n} to change it: ${STORE[o.store].ph}` }); return; }
   S.orders = S.orders.filter((x: any) => x !== o); S.cart = clone(o.lines); clearCodes(); const ks: string[] = o.typed || (D.codes[o.code] ? [o.code] : []); S.promo = clone(o.promo || {}); S.code = ks[0] || ''; S.codes = ks.slice(1); S.when = o.when || null;
   if (o.claim) void askPromo('release', { id: o.claim });
+  if (o.took) void askStock('release', { id: o.took });
   if (S.profile) { const e = Math.floor(o.totals.sub - o.totals.disc), used = o.lines.some((l: any) => l.free) || o.totals.rw; S.profile.points -= e; addPts(-e, `Order SP ${o.id} cancelled`); if (used) { S.profile.points += R.reward; addPts(R.reward, 'Reward given back'); } }
   S.seq = Math.max(1041, S.seq - (S.seq === o.id ? 1 : 0)); save(); go('bag');
   toast({ t: 'Order cancelled', s: 'Nothing was sent or charged. Your bag is just as you left it.' });

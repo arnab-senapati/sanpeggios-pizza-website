@@ -4,7 +4,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   S, D, R, ITEM, STORE, LIVE, P, money, dealStop, pic, readyAt, asapOK, liveOrders, fmtT, fmtDay, opensLbl, busyNow, prep, verb, shutTxt,
-  out, needs, quickLine, quickQty, sig, favOf, fromPrice, metaTxt, rwGift, unit, lineImg, shortName, lsrc, dietOf, wall, here, onlyTxt, lineRows, QTY_MAX, keepCode, typedCodes, save, insteadOf, track,
+  out, needs, quickLine, quickQty, sig, favOf, fromPrice, metaTxt, rwGift, unit, lineImg, shortName, lsrc, dietOf, wall, here, onlyTxt, lineRows, QTY_MAX, keepCode, typedCodes, save, insteadOf, track, leftAt,
 } from '@/lib/order/engine';
 import { hoursTxt } from '@/lib/cms/deal';
 import { ui, emitUI, toast } from '@/lib/order/ui';
@@ -90,11 +90,11 @@ export function ItemCard({ it, i, hidden }: { it: any; i: number; hidden?: boole
   if (it.id === 'byo') return (
     <article className="item wide fx" data-id="byo"><button className="item-hit" type="button" data-act="build" aria-label="Build your own pizza" onClick={() => openBuilder()} /><div className="grow"><p className="k">Half-and-half welcome</p><h3>Build Your Own Pizza</h3><p className="meta">Your size, crust, sauce, cheese and 20 toppings.</p><div className="pr"><span className="price">from {money(D.byo.base[0])}</span><button className="btn cream sm" type="button" data-act="build" aria-label="Start building your pizza" onClick={() => openBuilder()}>Start <I n="right" /></button></div></div><div className="ph"><img src={img('byo')} alt="A pizza with pepperoni and sausage on one half, mushrooms, peppers and olives on the other" loading="lazy" decoding="async" width={360} height={360} /></div></article>
   );
-  const so = out(it), inBag = ui.mounted && S.cart.some((l: any) => l.id === it.id);
+  const so = out(it), inBag = ui.mounted && S.cart.some((l: any) => l.id === it.id), lf = ui.mounted ? leftAt(it) : null, few = lf != null && lf <= 10 ? lf : null;
   return (
     <article className={'item fx' + (it.small ? ' small' : '') + (so ? ' sold' : '') + (inBag ? ' added' : '')} style={{ '--d': `${(i % 3) * 60}ms` } as CSSProperties} data-id={it.id} hidden={hidden}>
       <button className="item-hit" type="button" data-act="item" data-id={it.id} aria-label={`${it.n}: see sizes and options`} onClick={() => openItem(it.id)} />
-      {so ? <span className="badge so">{here(it) ? 'Sold out today' : 'Not at this store'}</span> : it.tag ? <span className="badge">{it.tag}</span> : null}
+      {so ? <span className="badge so">{here(it) ? 'Sold out today' : 'Not at this store'}</span> : few != null ? <span className="badge few" aria-label={`Only ${few} left today`}>{few} left</span> : it.tag ? <span className="badge">{it.tag}</span> : null}
       <HeartBtn it={it} />
       <div className={'ph' + (it.flat ? ' flat' : '')}>{it.img ? <img src={img(it.img)} alt={it.n} loading="lazy" decoding="async" width={360} height={360} /> : <span className="mark" aria-hidden="true">{it.mark}</span>}{ui.mounted && !so && offerTag(it, S.store || null) ? <OfferTag /> : null}</div>
       <h3>{it.n}</h3>{it.only && !(ui.mounted && S.store) ? <p className="meta only">{onlyTxt(it)}</p> : null}<p className="meta tops">{it.d || metaTxt(it)}</p>

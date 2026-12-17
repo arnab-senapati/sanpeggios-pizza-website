@@ -29,6 +29,14 @@ export type Actions = {
   remove(): Promise<void>;
   updEd(fn: (e: Editor) => Editor): void;
   editorNow(): Editor | null;
+  // a store's stock: one dish, topping or shared answer at one store
+  stock(store: string, ref: string, set: Doc, msg: string, undo?: Doc): Promise<void>;
+  // a shared group from a preset (made the first time), and a new dish filled from a template
+  preset(which: string): Promise<string | null>;
+  template(k: string): Promise<void>;
+  // team accounts
+  person(body: Doc, msg: string): Promise<boolean>;
+  refresh(): Promise<unknown>;
 };
 
 export type AdminState = { D: Data; cat: string; soldStore: string; q: string; move: boolean; pending: Record<string, unknown>; A: Actions };

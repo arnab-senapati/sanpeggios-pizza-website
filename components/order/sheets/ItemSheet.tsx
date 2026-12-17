@@ -1,8 +1,9 @@
 'use client';
-// A pizza: the size rings around the photo (tap a ring to change size), sizes, crusts (cauliflower is 12 inch only),
+// A pizza: the size rings around the pizza drawn from its choices (the same drawing as the builder: crust, sauce, cheese and
+// toppings), tap a ring to change size; sizes, crusts (cauliflower is 12 inch only),
 // the toppings row that opens the builder, the combo row, quantity and Add. The old openItem / renderItem / itemCommit.
 import type { CSSProperties } from 'react';
-import { S, D, money, unit, clone, addLine, save, lineDesc, out, outTxt, sizeLabel, topImg, pic, crustKey, QTY_MAX } from '@/lib/order/engine';
+import { S, D, money, unit, clone, addLine, save, lineDesc, out, outTxt, sizeLabel, topImg, pic, crustKey, QTY_MAX , leftAt} from '@/lib/order/engine';
 import { emitUI, toast, closeSheet } from '@/lib/order/ui';
 import { crew, fly } from '@/lib/order/fx';
 import { needStore, markAdded } from '@/lib/order/actions';
@@ -10,7 +11,9 @@ import { openBag } from '@/lib/order/bag-actions';
 import { openBuilder, openZoom } from '@/lib/order/dish-actions';
 import { comboSum, comboWaits, addCombo, comboName } from '@/lib/order/dish/combo';
 import { I, OfferRows } from '../bits';
-import { Head, ComboRow, SharpImg, Qty, ReqNote, PrefChips } from '../dish/parts';
+import { Head, ComboRow, Qty, ReqNote, PrefChips } from '../dish/parts';
+import { PizzaArt } from '../dish/PizzaArt';
+import { artOf } from '@/lib/order/dish/build';
 
 const COLS = ['one', 'one', 'two', 'three', 'four'];
 
@@ -35,11 +38,11 @@ export default function ItemSheet({ st: IS }: { st: any }) {
   };
   const ring = (i: number) => <button key={i} type="button" disabled={!D.sizeOK(it, i)} className={'rg' + (i === sz ? ' on' : i < sz ? ' in' : '')} style={{ width: RING[i] * 100 + '%', height: RING[i] * 100 + '%' }} data-act="is-size" data-i={i} aria-label={sizeLabel(i)} onClick={() => setSize(i)}><span>{D.sizes[i].in}{i === sz ? ' ' + D.sizes[i].n.toUpperCase() : ''}</span></button>;
   // the pizza grows and shrinks inside its rings, staying centred (scaled, so the move is smooth on a phone)
-  const pz: CSSProperties = { width: '92%', height: '92%', scale: String(RING[sz]) };
+  const pz: CSSProperties = { width: '92%', scale: String(RING[sz]) };
   return <>
     <Head t={it.n} k={it.sec.replace('Pizzas', 'Pizza')} />
     <div className="sh-pic" id="is-pic">
-      <div className="rings" style={{ '--rk': Math.max(RING[sz], .63) } as CSSProperties}>{[3, 2, 1, 0].map(ring)}<SharpImg src={pic(crustKey(it.img, IS.cfg.crust))} want={pic(crustKey(it.img, IS.cfg.crust), '-l')} alt={it.n} style={pz} /></div>
+      <div className="rings" style={{ '--rk': Math.max(RING[sz], .63) } as CSSProperties}>{[3, 2, 1, 0].map(ring)}<PizzaArt B={IS.art || (IS.art = artOf(IS.cfg))} className="fit" style={pz} /></div>
       <button className="zoom-btn" type="button" data-act="zoom" data-k={crustKey(it.img, IS.cfg.crust)} data-n={it.n} onClick={() => openZoom(crustKey(it.img, IS.cfg.crust), it.n)}><I n="search" />Zoom</button>
     </div>
     <div className="sh-body" id="is">
@@ -52,14 +55,14 @@ export default function ItemSheet({ st: IS }: { st: any }) {
       <ReqNote cfg={cfg} />
     </div>
     <div className="sh-dock" id="cb-row"><ComboRow cb={IS.cb} /></div>
-    <div className="sh-foot" id="is-foot"><Qty n={IS.qty} act="is-qty" set={d => { IS.qty = Math.max(1, Math.min(QTY_MAX, IS.qty + d)); paint(); }} /><button className="btn" type="button" data-act="is-add" disabled={so} onClick={() => itemCommit(IS)}>{so ? outTxt(it) : `${IS.editUid ? 'Update' : 'Add to bag'} · ${money(unit(l) * IS.qty + comboSum(IS.cb))}`}</button></div>
+    <div className="sh-foot" id="is-foot"><Qty n={IS.qty} act="is-qty" set={d => { IS.qty = Math.max(1, Math.min(QTY_MAX, leftAt(it) ?? QTY_MAX, IS.qty + d)); paint(); }} /><button className="btn" type="button" data-act="is-add" disabled={so} onClick={() => itemCommit(IS)}>{so ? outTxt(it) : `${IS.editUid ? 'Update' : 'Add to bag'} · ${money(unit(l) * IS.qty + comboSum(IS.cb))}`}</button></div>
   </>;
 }
 
 function itemCommit(IS: any) {
   if (!IS.editUid && comboWaits(IS.cb)) return;
   const { it, cfg, qty, editUid, cb } = IS; const l = { kind: it.kind, id: it.id, cfg: clone(cfg), qty };
-  const from = document.querySelector('#sheet .rings img') || document.querySelector('#sheet .it-ph img');
+  const from = document.querySelector('#sheet .rings .bases img') || document.querySelector('#sheet .it-ph img');
   needStore(() => {
     if (out(it)) { toast({ img: it.img, t: it.n, s: outTxt(it) }); return; }
     let extra: string[] = [];

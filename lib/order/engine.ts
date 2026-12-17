@@ -11,16 +11,19 @@ const browser = typeof window !== 'undefined';
 let version = 0; const subs = new Set<() => void>();
 export const subscribe = (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; };
 export const getVersion = () => version;
-export const emit = () => { version++; subs.forEach(f => f()); };
+// the menu's prices follow the store the customer picked (each store can have its own prices)
+const syncStore = () => { if (D && S && D.at !== (S.store || null)) D.atStore(S.store || null); };
+export const emit = () => { syncStore(); version++; subs.forEach(f => f()); };
 
 // set up with the CMS content (the server and the browser start from the same content, so the first drawing matches)
 export function initEngine(cms: any) {
   D = createMenu(cms); R = D.rules; ITEM = D.ITEM; TOP = D.TOP; STORE = D.STORE; DEAL = D.DEAL; LIVE = !!(D.set && D.set.live);
+  D.where = () => (S && S.store) || null;
   if (browser) (window as any).SP = D;   // the menu, open to the page as before (outside tools and the test scripts read it)
   if (!S) S = fresh();
 }
 // a fresh copy of the CMS arrived (the visit started from a saved copy): swap it in
-export function applyContent(cms: any) { D.apply(cms); STORE = D.STORE; TOP = D.TOP; LIVE = !!(D.set && D.set.live); emit(); }
+export function applyContent(cms: any) { D.apply(cms); D.at = undefined; STORE = D.STORE; TOP = D.TOP; LIVE = !!(D.set && D.set.live); emit(); }
 
 export const r2 = n => Math.round(n * 100) / 100;
 export const money = n => '$' + r2(n).toFixed(2);
@@ -168,6 +171,7 @@ export const out = x => D.soldOut(x, S.store || null) || !here(x);
 // why it cannot be ordered: sold out today, or made at other stores only
 export const outTxt = (x?: any) => x && !here(x) ? `Only at ${storeNames(x.only)}` : S.store && STORE[S.store] ? `Sold out today at ${STORE[S.store].n}` : 'Sold out today';
 export const outLine = (x: any) => !here(x) ? `isn’t made at ${STORE[S.store] ? STORE[S.store].n : 'this store'}, only at ${storeNames(x.only)}` : `is sold out today${STORE[S.store] ? ' at ' + STORE[S.store].n : ''}`;
+export const leftAt = (x: any) => (S.store ? D.left(x, S.store) : null);   // how many are left today at the customer's store (null: no count kept)
 export const onlyTxt = (x: any) => x && x.only && x.only.length ? `Only at ${storeNames(x.only)}` : '';
 export const shutTxt = () => { if (!D.set.ordering) return D.set.pausedText || 'We are not taking online orders right now.'; const st = S.store && STORE[S.store]; return st && st.paused ? st.pausedText || `${st.n} is not taking online orders right now. Call ${st.ph}.` : ''; };
 export const soldLines = () => S.cart.filter(l => l.kind !== 'fixed' && l.kind !== 'deal' && out(ITEM[l.id]));

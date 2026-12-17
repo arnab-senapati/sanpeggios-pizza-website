@@ -3,10 +3,18 @@
 //   new     {type, set}               add (a dish, topping, deal, store or menu section)
 //   remove  {type, key} / restore     take away (kept in the store, so it can be brought back)
 //   order   {type, keys}              new order
-//   soldout {type, key, store, on}    sold out for today in one store, or in all of them
+//   soldout {type, key, store, on}    sold out for today in one store, or in all of them (older pages; now stock)
+//   stock   {store, ref, set}         one store's stock: sold out (until), left today, sold here or not, own prices
+//   person  {act, key?, …}            team accounts: add, set, off, on, remove
+//   preset  {which}                   a shared option group from lib/cms/presets.ts (made once, then found) -> {key}
+// Who may do what is in lib/admin/people.ts: the menu is the owner's and head office's; a store's team changes its own store.
 //   page    {key, set, texts, images} words and pictures of a page
 import { everyMethod, send, jsonBody, fail } from '@/lib/admin/http';
 import { guard } from '@/lib/admin/session';
+import { canMenu, canStoreField, atStore, everyStore, type Who } from '@/lib/admin/people';
+import { changeStock } from '@/lib/admin/stockops';
+import { changePerson } from '@/lib/admin/teamops';
+import { presetGroup, defaultDealSetup } from '@/lib/cms/presets';
 import { query, mutate, patchDoc, key } from '@/lib/admin/sanity';
 import { check, context, whole, clean, types, PAGES, ASSET } from '@/lib/admin/check';
 import { codesOf, saveCodes, takenCode, type Code } from '@/lib/admin/promo';
@@ -48,8 +56,38 @@ async function dealCodes(set: Record<string, any>, next: Record<string, any>, de
 }
 
 export const { GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS } = everyMethod(async (req) => {
-  guard(req, 'POST');
+  const who: Who = await guard(req, 'POST');
   const b = await jsonBody(req), T = types[b.type];
+  const menuOnly = () => { if (!canMenu(who)) fail(403, 'Only the owner and head office can change this. Ask them.'); };
+
+  if (b.op === 'stock') return send(200, { ok: true, stock: await changeStock(who, String(b.store || ''), String(b.ref || ''), b.set) });
+  if (b.op === 'person') return send(200, await changePerson(who, b));
+  // the older sold-out switch: now the same as marking it sold out today in the stock
+  if (b.op === 'soldout') {
+    if (!T || !T.soldOut) fail(400, 'Unknown kind.');
+    const ref = (b.type === 'topping' ? 'top:' : 'dish:') + String(b.key || '');
+    return send(200, { ok: true, stock: await changeStock(who, String(b.store || ''), ref, { out: !!b.on }) });
+  }
+  if (b.op === 'set' && b.type === 'store') {
+    const k = String(b.key || '');
+    for (const f of Object.keys(b.set || {})) if (!canStoreField(who, k, f)) fail(403, atStore(who, k) ? 'You can pause orders and mark the store busy. A manager changes the rest.' : 'You can change your own store only.');
+  } else if (b.op !== 'set' || b.type !== 'store') menuOnly();
+  if (b.op === 'new' && b.type === 'store' && !everyStore(who)) fail(403, 'Only the owner and head office add stores.');
+
+  // a shared group made from a preset the first time it is used
+  if (b.op === 'preset') {
+    const c = await query('{"toppings": *[_type == "topping" && archived != true && !(_id in path("drafts.**"))] | order(order asc), "builder": *[_id == "builder"][0], "dishes": *[_type == "dish" && archived != true && !(_id in path("drafts.**"))]{key, sizes}}');
+    const g = presetGroup(String(b.which || ''), c); if (!g) fail(400, 'Bad request.');
+    const there = await query('*[_id == $id][0]{key, archived}', { id: idOf('group', g!.key) });
+    if (there && !there.archived) return send(200, { ok: true, key: there.key });
+    const max = await query('math::max(*[_type == "group" && !(_id in path("drafts.**"))].order)');
+    const doc = { _id: idOf('group', g!.key), _type: 'group', key: g!.key, name: g!.name, pick: g!.pick, order: (max || 0) + 1, options: g!.options.map((o) => ({ _key: key(), _type: 'row', key: key(), name: o.name, prices: o.prices, sizes: [] })) };
+    await mutate([there ? { createOrReplace: doc } : { create: doc }]);
+    return send(200, { ok: true, key: g!.key });
+  }
+  // the deal lists start as the built-in ones the first time they are changed
+  if (b.op === 'set' && b.type === 'dealSetup' && !(await query('*[_id == "dealSetup"][0]._id'))) { const d0 = defaultDealSetup(), row = (x: any) => ({ _key: key(), _type: 'row', ...x }); await mutate([{ createIfNotExists: { _id: 'dealSetup', _type: 'dealSetup', types: d0.types.map(row), picks: d0.picks.map(row) } }]); }
+  if (b.op === 'set' && b.type === 'dish' && b.set && 'kind' in b.set && ['byo', 'pepperoni', 'cheese'].includes(String(b.key))) fail(400, 'Build Your Own, Pepperoni and Cheese are part of the pizza builder: their type stays.');
 
   if (b.op === 'set') {
     const doc = await find(b.type, b.key), { set, unset } = check(b.type, b.set, await context());
@@ -101,16 +139,6 @@ export const { GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS } = everyMethod(asyn
     const m = list.map((k, i) => ({ patch: { id: by.get(k)._id, set: { order: uniq ? slots[i] : i + 1 } } })).filter((x, i) => by.get(list[i]).order !== x.patch.set.order);
     if (m.length) await mutate(m);
     return send(200, { ok: true });
-  }
-
-  if (b.op === 'soldout') {
-    if (!T || !T.soldOut) fail(400, 'Unknown kind.');
-    const doc = await find(b.type, b.key), stores: string[] = await query('*[_type == "store" && archived != true && !(_id in path("drafts.**"))].key');
-    if (b.store !== 'all' && !stores.includes(b.store)) fail(400, 'Unknown store.');
-    const day = today(), set = new Set<string>((doc.soldOut || []).filter((x: any) => x.day >= day).flatMap((x: any) => (x.store === 'all' ? stores : [x.store])));
-    (b.store === 'all' ? stores : [b.store]).forEach((s: string) => (b.on ? set.add(s) : set.delete(s)));
-    await patchDoc(doc._id, { soldOut: [...set].map((store) => ({ _key: key(), _type: 'row', store, day })) });
-    return send(200, { ok: true, soldOut: [...set].map((store) => ({ store, day })) });
   }
 
   if (b.op === 'page') {

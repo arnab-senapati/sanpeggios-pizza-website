@@ -2,6 +2,7 @@
 // Needs SANITY_WRITE_TOKEN, SESSION_SECRET and ADMIN_PASSWORD in the project's environment variables.
 import crypto from 'node:crypto';
 import { fail, sameOrigin } from './http';
+import { OWNER, member, whoOf, type Who } from './people';
 
 const COOKIE = 'sp_admin';
 const LIFE = 30;   // days signed in
@@ -32,18 +33,26 @@ function sessionCookie(value: string, maxAge: number) {
   const secure = process.env.ADMIN_LOCAL ? '' : '; Secure';
   return `${COOKIE}=${value}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
 }
-export const newSession = () => sessionCookie(sign({ exp: Date.now() + LIFE * 864e5, v: 1 }), LIFE * 86400);
+// u = who: 'owner' (the main password) or a team member's key; pv = their password's version (a new password signs them out)
+export const newSession = (u = 'owner', pv = 0) => sessionCookie(sign({ exp: Date.now() + LIFE * 864e5, v: 2, u, pv }), LIFE * 86400);
 export const endSession = () => sessionCookie('', 0);
 
-// method + set-up + signed-in check; writes also need our header and the same origin (blocks other sites posting)
-export function guard(req: Request, method: string, { auth = true } = {}) {
+// method + set-up + signed-in check; writes also need our header and the same origin (blocks other sites posting).
+// Gives back who is signed in: the owner, or a team member with their role and stores (lib/admin/people.ts).
+export async function guard(req: Request, method: string, { auth = true } = {}): Promise<Who> {
   if (req.method !== method) fail(405, 'Not allowed.');
   const se = setupError(); if (se) fail(503, se);
   if (method !== 'GET') {
     if (req.headers.get('x-admin') !== '1') fail(403, 'Not allowed.');
     sameOrigin(req);
   }
-  if (auth && !verify(cookies(req)[COOKIE])) fail(401, 'Please sign in again.');
+  if (!auth) return OWNER;
+  const v = verify(cookies(req)[COOKIE]);
+  if (!v) fail(401, 'Please sign in again.');
+  if (!v.u || v.u === 'owner') return OWNER;   // a session from before team accounts is the owner's
+  const p = await member(v.u);
+  if (!p || p.off || (p.pv || 0) !== (v.pv || 0)) fail(401, 'Please sign in again.');
+  return whoOf(p!);
 }
 
 // the same password check in constant time, whatever is typed

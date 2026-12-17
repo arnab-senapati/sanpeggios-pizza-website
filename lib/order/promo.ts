@@ -9,6 +9,12 @@ export async function askPromo(op: string, body: Record<string, unknown>): Promi
   try { const r = await fetch('/api/promo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }), signal: c.signal, keepalive: op === 'release' }); return r.status < 500 ? await r.json() : null; }
   catch (e) { return null; } finally { clearTimeout(t); }
 }
+// the stores' counts of what is left today (only real orders on the live site take from them)
+export async function askStock(op: string, body: Record<string, unknown>): Promise<any> {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 9000);
+  try { const r = await fetch('/api/stock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }), signal: c.signal, keepalive: op === 'release' }); return r.status < 500 ? await r.json() : null; }
+  catch (e) { return null; } finally { clearTimeout(t); }
+}
 const phoneNow = () => (S.profile && S.profile.phone) || (S.guest && S.guest.phone) || '';
 
 // the deals on this order the server has to count
