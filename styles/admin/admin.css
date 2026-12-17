@@ -102,3 +102,25 @@ body.editing #toast { bottom: calc(84px + var(--safe)); }
 .msg-a { display: flex; gap: 8px; flex-wrap: wrap; }
 .msg-a .btn { width: auto; }
 @media (max-width: 520px) { .msg dl { grid-template-columns: 1fr; } .msg dt { margin-top: 6px; } }
+
+/* 17 Dec: each store's own stock, the team, toppings by size, sections and templates for dishes */
+.chip.every { border-style: dashed; }
+.warnline { margin: 0 0 8px; padding: 9px 12px; border-radius: 12px; background: #fdecea; color: var(--redd); font-size: 13.5px; font-weight: 600; }
+.row.stock { flex-wrap: wrap; }
+.row.stock .tx .bad { color: var(--redd); font-weight: 600; }
+.row.stock .panel { flex: 1 0 100%; display: grid; gap: 14px; padding: 6px 0 12px; }
+.panel .pl > b { display: block; font-weight: 600; font-size: 14.5px; margin-bottom: 6px; }
+.panel .chips { padding-bottom: 2px; }
+.chip.date { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; }
+.chip.date input { border: 0; background: transparent; font: inherit; min-height: 36px; }
+.two-in { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.two-in input { flex: 1; min-width: 120px; }
+.panel .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.panel .cash input { width: 100%; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.presets .hint { width: 100%; }
+.sec.start { background: var(--paper); border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; }
+.who { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--paper); } .who b { display: block; font-size: 14.5px; } .who small { display: block; color: var(--mute); font-size: 12.5px; line-height: 1.35; }
+#person .f { margin-bottom: 12px; }
+.lcard .f small.hint { display: block; margin-top: 4px; }
+@media (max-width: 699px) { .today-cols { display: block; } }   /* Today on a phone: one column */

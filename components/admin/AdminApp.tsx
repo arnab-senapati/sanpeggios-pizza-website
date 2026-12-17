@@ -2,7 +2,8 @@
 // Sanpeggio's admin. Talks only to /api/admin/* (the content store's key never reaches the browser).
 // The forms are drawn from the same definitions the server checks against (lib/cms/schema.js).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api, post, save, onSignedOut, clone, eq, pack, tagRows, get, all, LISTS, sorted, SECTIONS, TABS, type Data, type Doc } from './lib';
+import { api, post, save, onSignedOut, clone, eq, pack, tagRows, get, all, LISTS, sorted, SECTIONS, sectionsFor, tabsFor, ROLE_NAME, type Data, type Doc } from './lib';
+import { template as templateOf } from '@/lib/cms/presets';
 import { AdminCtx, type Actions, type AdminState, type Editor, type ToastOpts } from './context';
 import { Sprite, Ic } from './Icons';
 import { Login } from './Login';
@@ -25,7 +26,7 @@ export default function AdminApp() {
   const [q, setQ] = useState('');
   const [move, setMove] = useState(false);
   const [cat, setCat] = useState<string>('');
-  const [soldStore, setSoldStore] = useState('all');
+  const [soldStore, setSoldStore] = useState('');   // the store picked on Today and Stock: never every store unless someone picks that
   const [pending, setPending] = useState<Record<string, unknown>>({});
   const [ed, setEd] = useState<Editor | null>(null);
   const [toastS, setToastS] = useState<Toast | null>(null);
@@ -101,6 +102,34 @@ export default function AdminApp() {
       DRef.current = next; setD(next);
       try { await save({ op: 'order', type: t, keys: list }); toast('Order saved.'); } catch (e) { oops(e); await refresh().catch(() => {}); }
     },
+    async stock(store, ref, set, msg, undo) {
+      const id = `stock:${store}:${ref}`;
+      setPending((p) => ({ ...p, [id]: true }));
+      try {
+        await save({ op: 'stock', store, ref, set }); await refresh();
+        if (msg) toast(msg, { undo: undo ? async () => { try { await save({ op: 'stock', store, ref, set: undo }); await refresh(); toast('Put back.'); } catch (e) { oops(e); } } : undefined });
+      } catch (e) { oops(e); await refresh().catch(() => {}); } finally { setPending((p) => { const n = { ...p }; delete n[id]; return n; }); }
+    },
+    async preset(which) {
+      try { const r = await save({ op: 'preset', which }); await refresh(); return r.key as string; } catch (e) { oops(e); return null; }
+    },
+    // a new dish filled from a template; its shared groups are made first if they are not there yet
+    async template(k) {
+      const Dn = DRef.current!, t = templateOf(k, { toppings: Dn.content.toppings, builder: Dn.content.builder, dishes: Dn.content.dishes }); if (!t) return;
+      const ch: Doc[] = [];
+      try {
+        for (const c of t.choices || []) { if (c.preset) { const r = await save({ op: 'preset', which: c.preset }); ch.push({ group: r.key, title: c.title || '', pick: '', leave: [], options: [] }); } else ch.push(c); }
+        if (ch.some((c) => c.group)) await refresh();   // once, for the shared sections made just now
+      } catch (e) { oops(e); return; }
+      const T = DRef.current!.types.dish;
+      const sec = k === 'pizza' ? null : sorted(DRef.current!, 'category').find((c) => c.key === k + 's' || c.key === k || c.key.startsWith(k));   // a calzone goes under Calzones
+      actionsNow.updEd((e) => ({ ...e, val: { ...e.val, ...t, ...(sec ? { section: sec.key } : {}), choices: tagRows(ch, T.fields.choices), sizes: tagRows(t.sizes || [], T.fields.sizes) } }));
+      toast(`Filled in as a ${k}. Change anything before you add it.`);
+    },
+    async person(body, msg) {
+      try { await save({ op: 'person', ...body }); await refresh(); toast(msg); return true; } catch (e) { oops(e); return false; }
+    },
+    refresh,
     edit(type, key, o = {}) {
       const Dn = DRef.current!, T = Dn.types[type];
       const doc = o.isNew ? { kind: type === 'deal' ? 'bundle' : 'simple', section: cat, ...(type === 'dish' ? { sizes: [{ name: 'Regular', price: null }], choices: [], pairs: [] } : {}), ...(type === 'deal' ? { parts: [], days: [], auto: false, combine: false } : {}) } : get(Dn, type, key);
@@ -201,7 +230,9 @@ export default function AdminApp() {
   }, [edOpen]);
 
   const state: AdminState | null = useMemo(() => (D ? { D, cat, soldStore, q, move, pending, A } : null), [D, cat, soldStore, q, move, pending, A]);
-  const title = cur === 'more' ? 'More' : (SECTIONS.find((s) => s[0] === cur) || [])[1];
+  // a store's team only reaches its own screens (the server checks every change too)
+  const mine = D ? sectionsFor(D.me) : SECTIONS, at = cur === 'more' || mine.some((x) => x[0] === cur) ? cur : 'today', tabs = D ? tabsFor(D.me) : [];
+  const title = at === 'more' ? 'More' : (SECTIONS.find((s) => s[0] === at) || [])[1];
 
   return (
     <>
@@ -213,19 +244,20 @@ export default function AdminApp() {
             <aside className="side">
               <img className="logo" src="/assets/img/logo.png" alt="Sanpeggio’s Pizza" width={120} height={74} />
               <nav id="nav" aria-label="Admin">
-                {SECTIONS.map(([k, n]) => <a key={k} href={'#' + k} className={k === cur ? 'on' : ''} aria-current={k === cur ? 'page' : undefined}><Ic n={k} />{n}</a>)}
+                {mine.map(([k, n]) => <a key={k} href={'#' + k} className={k === at ? 'on' : ''} aria-current={k === at ? 'page' : undefined}><Ic n={k} />{n}</a>)}
               </nav>
               <div className="side-foot">
+                {D && D.me ? <p className="who"><b>{D.me.name}</b><small>{ROLE_NAME[D.me.role]}{D.me.stores && D.me.stores.length ? ' · ' + D.me.stores.map((k) => (get(D, 'store', k) || {}).name).filter(Boolean).join(', ') : ''}</small></p> : null}
                 <a className="lnk" href="/" target="_blank" rel="noopener"><Ic n="eye" />View the site</a>
                 <button className="lnk" type="button" onClick={() => A.signout()}><Ic n="out" />Sign out</button>
               </div>
             </aside>
             <div className="main">
               <header className="top"><img src="/assets/img/logo.png" alt="Sanpeggio’s Pizza" width={66} height={41} /><h1 id="title">{title}</h1><a className="ib" href="/" target="_blank" rel="noopener" aria-label="View the site"><Ic n="eye" /></a></header>
-              <div id="view" tabIndex={-1}><View cur={cur} /></div>
+              <div id="view" tabIndex={-1}><View cur={at} /></div>
             </div>
             <nav id="tabs" className="tabs" aria-label="Admin">
-              {TABS.map(([k, n]) => <a key={k} href={'#' + k} className={k === cur || (k === 'more' && !TABS.some((t) => t[0] === cur)) ? 'on' : ''}><Ic n={k} />{n}</a>)}
+              {tabs.map(([k, n]) => <a key={k} href={'#' + k} className={k === at || (k === 'more' && !tabs.some((t) => t[0] === at)) ? 'on' : ''}><Ic n={k} />{n}</a>)}
             </nav>
           </div>
           {ed && <Sheet D={state.D} E={ed} A={A} />}

@@ -1,6 +1,7 @@
 // POST with the photo bytes (the page shrinks it first) -> stored; the answer is the picture to put in a field and save
 import { everyMethod, send, rawBody, fail } from '@/lib/admin/http';
 import { guard } from '@/lib/admin/session';
+import { canMenu } from '@/lib/admin/people';
 import { sanity, dataset } from '@/lib/admin/sanity';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ function kind(b: Buffer): [string, string] | null {
 }
 
 export const { GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS } = everyMethod(async (req) => {
-  guard(req, 'POST');
+  if (!canMenu(await guard(req, 'POST'))) fail(403, 'Only the owner and head office change pictures.');
   const name = String(new URL(req.url, 'http://x').searchParams.get('name') || 'photo').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'photo';
   const buf = await rawBody(req, 4.2 * 1024 * 1024), k = kind(buf);
   if (!k) return fail(400, 'Use a JPG, PNG or WebP picture.');

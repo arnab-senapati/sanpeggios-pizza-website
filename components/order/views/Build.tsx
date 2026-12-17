@@ -9,7 +9,8 @@ import { crew, fly } from '@/lib/order/fx';
 import { needStore, addSide } from '@/lib/order/actions';
 import { openBag } from '@/lib/order/bag-actions';
 import { openBuilder } from '@/lib/order/dish-actions';
-import { type Build as B_, BLD, STEPS, PZ, freshBuild, pieces, pieceImg, dropTops, baseImg, baseAlt, warmBases } from '@/lib/order/dish/build';
+import { type Build as B_, BLD, STEPS, PZ, freshBuild, dropTops, warmBases } from '@/lib/order/dish/build';
+import { PizzaArt } from '../dish/PizzaArt';
 import { comboSum, comboWaits, addCombo, comboName } from '@/lib/order/dish/combo';
 import { railOn } from '@/lib/order/dish/util';
 import { I } from '../bits';
@@ -31,35 +32,23 @@ export default function Build() {
   return <Builder key={idOf(B)} B={B} />;
 }
 
-// the pizza under the toppings: the new photo fades in over the old one once it has loaded
-function drawBase(box: HTMLElement | null, B: B_, now?: boolean) {
-  if (!box) return;
-  const src = baseImg(B, B.cfg), top = box.lastElementChild as HTMLElement | null; if (box.dataset.want === src) return;
-  box.dataset.want = src; if (top && top.dataset.src === src && box.children.length === 1) return;
-  const e = new Image(); e.className = 'base'; e.alt = baseAlt(B.cfg); e.dataset.src = src; e.decoding = 'async';
-  const put = () => {
-    if (baseImg(B, B.cfg) !== src || !document.contains(box)) return;   // another sauce was picked while this one loaded
-    const old = [...box.children]; box.append(e);
-    if (now || reduce()) { old.forEach(x => x.remove()); return; }
-    e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }).onfinish = () => old.forEach(x => x.remove());
-  };
-  e.onload = put; e.onerror = () => { e.onerror = null; e.src = '/assets/img/app/pie.webp'; };
-  e.src = src;
-}
-
 function Builder({ B }: { B: B_ }) {
-  const bases = useRef<HTMLSpanElement>(null), stepsEl = useRef<HTMLDivElement>(null), first = useRef(true);
+  const stepsEl = useRef<HTMLDivElement>(null);
   useState(() => { dropTops(B, new Set(Object.keys(B.cfg.tops))); return 0; });
   const it = ITEM[B.id], c = B.cfg, l = { kind: it.kind, id: it.id, cfg: c }, CB = B.cb;
   useEffect(() => {
-    railOn(D.mcat(it)); drawBase(bases.current, B, first.current); first.current = false; warmBases(B);
+    railOn(D.mcat(it)); warmBases(B);
     requestAnimationFrame(() => { const st = stepsEl.current, on = st && st.querySelector<HTMLElement>('.on'); if (st && on) st.scrollTo({ left: Math.max(0, on.offsetLeft - 16), behavior: reduce() ? 'auto' : 'smooth' }); });
   });
   const paint = () => emitUI();
   const act = {
     step: (i: number) => { B.step = i; paint(); },
     next: () => { B.step = Math.min(4, B.step + 1); paint(); requestAnimationFrame(() => { const p = document.getElementById('b-panel'); p && p.scrollIntoView({ block: 'nearest', behavior: reduce() ? 'auto' : 'smooth' }); }); },
-    size: (i: number) => { if (!D.sizeOK(it, i)) return; c.size = i; const cr = D.crusts.find((x: any) => x.k === c.crust); if (!D.crustOK(cr, it, c.size)) { c.crust = 'ny'; toast({ t: `Crust changed to ${D.crusts[0].n}`, s: `${cr.n} comes in ${cr.note}.`, ms: 2600 }); } paint(); },
+    size: (i: number) => { if (!D.sizeOK(it, i)) return; c.size = i; const cr = D.crusts.find((x: any) => x.k === c.crust); if (!D.crustOK(cr, it, c.size)) { c.crust = 'ny'; toast({ t: `Crust changed to ${D.crusts[0].n}`, s: `${cr.n} comes in ${cr.note}.`, ms: 2600 }); }
+      // toppings that are not made in this size come off (the menu pizza's own toppings stay)
+      const pre = new Set<string>(it.kind === 'pizza' ? it.tops : []), gone = Object.keys(c.tops).filter(k => !pre.has(k) && !D.topOK(k, i));
+      if (gone.length) { gone.forEach(k => { delete c.tops[k]; }); toast({ t: `${gone.map(k => (TOP[k] || { n: k }).n).join(', ')} taken off`, s: `Not made on a ${D.sizes[i].in} ${D.sizes[i].n.toLowerCase()}.`, ms: 2800 }); }
+      paint(); },
     crust: (k: string) => { const cr = D.crusts.find((x: any) => x.k === k); if (cr && cr.only && !cr.only.includes(c.size)) { const fit = cr.only.filter((x: number) => D.sizeOK(it, x)); if (!fit.length) return; c.size = fit.reduce((b: number, x: number) => Math.abs(x - c.size) < Math.abs(b - c.size) ? x : b, fit[0]); toast({ t: `Switched to ${D.sizes[c.size].in} ${D.sizes[c.size].n}`, s: `${cr.n} comes in ${cr.note.split(',')[0]} only`, ms: 2600 }); } c.crust = k; paint(); },
     sauce: (v: string) => { c.sauce = v; paint(); },
     cheese: (v: string) => { c.cheese = v; paint(); },
@@ -86,7 +75,7 @@ function Builder({ B }: { B: B_ }) {
     const pre = new Set<string>(it.kind === 'pizza' ? it.tops : []);
     panel = <><h2>Toppings</h2><div className="seg" role="radiogroup" aria-label="Where the next topping goes" style={{ '--n': 3, '--at': ['left', 'whole', 'right'].indexOf(B.place), marginBottom: 8 } as CSSProperties}>{['left', 'whole', 'right'].map(w => <button key={w} type="button" role="radio" aria-checked={B.place === w} data-act="b-half" data-w={w} onClick={() => act.half(w)}>{w === 'whole' ? 'Whole' : w[0].toUpperCase() + w.slice(1) + ' half'}</button>)}</div>
       <p className="b-help"><span className="lg">Tap a side of the pizza, or choose above. </span>Tap a topping again for <b style={{ color: 'var(--ink)' }}>extra</b>, a third time to take it off<span className="lg">. {money(D.byo.top[c.size])} each on a {D.sizes[c.size].in}, {money(D.topP(c.size, 'left'))} on one half</span>.</p>
-      <div className="tiles">{D.tops.filter((t: any) => t.byo || pre.has(t.k)).map((t: any) => { const v = c.tops[t.k], so = out(t) && !v; return <button key={t.k} type="button" className={'tile' + (v ? ' on' : '') + (pre.has(t.k) ? ' preset' : '') + (so ? ' sold' : '')} disabled={so} data-act="b-top" data-k={t.k} aria-pressed={!!v} aria-label={t.n + (v ? `, on the ${v.w === 'whole' ? 'whole pizza' : v.w + ' half'}${v.x > 1 ? ', extra' : ''}` : '')} onClick={() => act.top(t.k)}>{v ? <span className="where">{v.w.toUpperCase()}{v.x > 1 ? ' ×2' : ''}</span> : null}<img src={topImg(t.k)} alt="" loading="lazy" fetchPriority="low" decoding="async" />{t.n}<small>{pre.has(t.k) ? 'On this pizza' : '+' + money(D.topP(c.size, v ? v.w : B.place))}</small></button>; })}</div><PrefChips it={it} cfg={c} paint={paint} /><ReqNote cfg={c} /></>;
+      <div className="tiles">{D.tops.filter((t: any) => pre.has(t.k) || c.tops[t.k] || (t.byo && D.topOK(t.k, c.size))).map((t: any) => { const v = c.tops[t.k], so = out(t) && !v; return <button key={t.k} type="button" className={'tile' + (v ? ' on' : '') + (pre.has(t.k) ? ' preset' : '') + (so ? ' sold' : '')} disabled={so} data-act="b-top" data-k={t.k} aria-pressed={!!v} aria-label={t.n + (v ? `, on the ${v.w === 'whole' ? 'whole pizza' : v.w + ' half'}${v.x > 1 ? ', extra' : ''}` : '')} onClick={() => act.top(t.k)}>{v ? <span className="where">{v.w.toUpperCase()}{v.x > 1 ? ' ×2' : ''}</span> : null}<img src={topImg(t.k)} alt="" loading="lazy" fetchPriority="low" decoding="async" />{t.n}<small>{pre.has(t.k) ? 'On this pizza' : (so ? 'Sold out' : '+' + money(D.topP(c.size, v ? v.w : B.place, t.k)))}</small></button>; })}</div><PrefChips it={it} cfg={c} paint={paint} /><ReqNote cfg={c} /></>;
   }
   const price = unit(l) * B.qty + comboSum(CB), last = B.step === 4, cs = comboSum(CB);
   const extra = lineDesc(l).split(' · ').slice(2).join(' · ') || (it.kind === 'pizza' ? it.n : 'Cheese pizza');
@@ -95,11 +84,9 @@ function Builder({ B }: { B: B_ }) {
       <div className="page-h bld-h"><a className="hbtn" href={P('menu')} aria-label="Back to the menu"><I n="left" /></a><h1 className="disp" style={{ fontSize: 30 }}>{it.id === 'byo' ? 'Build Your Own Pizza' : it.n}</h1></div>
       <div className="bld-top">
         <div className="steps" role="tablist" aria-label="Build steps" id="b-steps" ref={stepsEl}>{STEPS.map((s, i) => <button key={s} type="button" role="tab" aria-selected={i === B.step} className={i === B.step ? 'on' : i < B.step ? 'done' : ''} data-act="b-step" data-i={i} onClick={() => act.step(i)}>{i < B.step ? <I n="check" /> : null}{s}</button>)}</div>
-        <div className="bpz" id="bpz" data-place={B.step === 4 ? B.place : 'whole'} style={{ '--pz': PZ[c.size] + 'px' } as CSSProperties}>
-          <span className="hl" /><span className="bases" ref={bases} />
-          {pieces(B).map(({ k, x, y, r, w, i }) => <img key={k + '.' + ((B.gen || {})[k] || 0) + '.' + i} src={pieceImg(k, i)} alt="" className={'tp' + (B.anim && B.anim.has(k) && !reduce() ? ' drop' : '')} data-k={k} style={{ left: x.toFixed(2) + '%', top: y.toFixed(2) + '%', width: w + '%', rotate: r + 'deg', '--r0': (r + 90) + 'deg', '--dl': (i * 35) + 'ms' } as CSSProperties} />)}
+        <PizzaArt B={B} id="bpz" place={B.step === 4 ? B.place : 'whole'} style={{ '--pz': PZ[c.size] + 'px' } as CSSProperties}>
           <span className="split" /><button type="button" className="half l" data-act="b-half" data-w="left" aria-label="Put toppings on the left half" onClick={() => act.half('left')} /><button type="button" className="half r" data-act="b-half" data-w="right" aria-label="Put toppings on the right half" onClick={() => act.half('right')} />
-        </div>
+        </PizzaArt>
       </div>
       <div className="bld-panel" id="b-panel">{panel}{last && CB && CB.ids.length ? <div className="bf-combo b-inline" id="cb-row"><ComboRow cb={CB} /></div> : null}</div>
       <div className="bld-foot" id="b-foot"><div className="bf-row"><div className="bf-sum"><span className="price money">{money(price)}</span><small title={extra}>{D.sizes[c.size].in} · {cs ? `+ ${CB!.sel.length} add-on${CB!.sel.length > 1 ? 's' : ''}` : extra}</small></div>

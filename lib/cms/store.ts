@@ -10,7 +10,7 @@ export { QUERY };
 
 export type Content = Record<string, any> & {
   settings: Record<string, any>; builder: Record<string, any>; catering: Record<string, any>;
-  categories: any[]; dishes: any[]; toppings: any[]; deals: any[]; stores: any[];
+  categories: any[]; dishes: any[]; toppings: any[]; deals: any[]; stores: any[]; stock: any[]; groups: any[]; dealSetup: any;
   pages: Record<string, { title: string; description: string; hidden: boolean; texts: Record<string, string>; images: Record<string, string> }>;
   version: string;
 };
@@ -44,6 +44,9 @@ export function shape(r: any): Content {
       images: Object.fromEntries((p.images || []).filter((x: any) => x.k && x.url).map((x: any) => [x.k, x.url])),
     };
   }
+  out.stock = Array.isArray(c.stock) ? c.stock : [];   // each store's own stock (lib/cms/stock.ts)
+  out.groups = Array.isArray(c.groups) ? c.groups : [];   // shared option groups (toppings, dips, sauces …) that dishes use
+  out.dealSetup = c.dealSetup || null;   // the owner's own deal types and deal picks
   out.version = c.version || '';
   return out as Content;
 }

@@ -7,6 +7,9 @@ export type Build = {
   id: string; cfg: any; editUid: string | null; qty: number; step: number; place: string; cb: Combo | null;
   spots?: Record<string, { key: string; pts: number[][] }>; anim?: Set<string>; gen?: Record<string, number>;
 };
+// what the pizza drawing needs: the pizza's choices, and where its toppings' pieces went (the builder, the pizza sheet)
+export type Art = { cfg: any; step?: number; spots?: Record<string, { key: string; pts: number[][] }>; anim?: Set<string>; gen?: Record<string, number> };
+export const artOf = (cfg: any): Art => { const a: Art = { cfg, step: 4 }; dropTops(a, new Set(Object.keys(cfg.tops || {}))); return a; };
 // the builder that is open (or was left half done: coming back to /order/build shows it again)
 export const BLD: { B: Build | null } = { B: null };
 
@@ -20,7 +23,7 @@ export const hash = (s: string) => { let h = 2166136261; for (const c of s) h = 
 const CHEESE_R = 40.5;   // cheese radius, % of the picture's width
 const TOP_W: Record<string, number> = { pepperoni: 15, ham: 11, bacon: 12.5, chicken: 11.5, meatballs: 12, sausage: 11.5, beef: 11.5, mushrooms: 13, onions: 14, 'red-onions': 14, 'white-onions': 14, 'green-peppers': 14, 'banana-peppers': 12, jalapenos: 11, 'black-olives': 8.5, 'green-olives': 8.5, 'sun-dried-tomatoes': 11, tomatoes: 14, spinach: 12, pineapple: 11.5, 'hot-peppers': 13 };
 const topW = (k: string) => TOP_W[k] || 12;
-function layout(B: Build, k: string, v: any, taken: number[][]) {
+function layout(B: Art, k: string, v: any, taken: number[][]) {
   let seed = hash(k + v.w) % 2147483646 + 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let i = 0; i < 5; i++) rnd();
   const w = topW(k), kinds = Object.keys(B.cfg.tops).length, half = v.w !== 'whole', side = v.w === 'left' ? -1 : 1;
@@ -47,7 +50,7 @@ function layout(B: Build, k: string, v: any, taken: number[][]) {
   }
   return pts.map(([x, y]) => [x + (rnd() - .5) * 1.4, y + (rnd() - .5) * 1.4, Math.round(rnd() * 360), w]);
 }
-function piecesFor(B: Build, k: string, v: any) {
+function piecesFor(B: Art, k: string, v: any) {
   const key = k + '|' + v.w + '|' + v.x; B.spots = B.spots || {};
   if (!B.spots[k] || B.spots[k].key !== key) {
     const taken: number[][] = []; Object.entries(B.spots).forEach(([o, s]) => { if (o !== k && B.cfg.tops[o]) taken.push(...s.pts); });
@@ -59,20 +62,20 @@ function piecesFor(B: Build, k: string, v: any) {
 const PIECES: Record<string, number> = { sausage: 6, beef: 6, bacon: 6, chicken: 6, ham: 6, meatballs: 6, onions: 6, 'red-onions': 6, 'white-onions': 6, pineapple: 6 };
 export const pieceImg = (k: string, i: number) => PIECES[k] ? topImg(`${k}-${1 + i % PIECES[k]}`) : topImg(k);
 // every piece on the pizza, wide flat toppings underneath, small ones on top, mixed together
-export function pieces(B: Build) {
+export function pieces(B: Art) {
   Object.keys(B.spots || {}).forEach(k => { if (!B.cfg.tops[k]) delete B.spots![k]; });
   const all: { k: string; x: number; y: number; r: number; w: number; i: number; z: number }[] = [];
   Object.entries<any>(B.cfg.tops).forEach(([k, v]) => piecesFor(B, k, v).forEach(([x, y, r, w], i) => all.push({ k, x, y, r, w, i, z: -w + (hash(k + i) % 100) / 22 })));
   return all.sort((p, q) => p.z - q.z);
 }
 // the toppings that drop onto the pizza at the next drawing (the old drawTops(animateKeys))
-export function dropTops(B: Build, keys: Set<string>) { B.anim = keys; B.gen = B.gen || {}; keys.forEach(k => { B.gen![k] = (B.gen![k] || 0) + 1; }); }
+export function dropTops(B: Art, keys: Set<string>) { B.anim = keys; B.gen = B.gen || {}; keys.forEach(k => { B.gen![k] = (B.gen![k] || 0) + 1; }); }
 
 // the pizza under the toppings: one photo per sauce and cheese level
 export const baseKey = (c: any) => `${SAUCE_KEY[c.sauce] || 'red'}-${(c.cheese || 'Regular').toLowerCase()}`;
 // the same photo on the crust chosen (thin & crispy and cauliflower versions: work-28nov/crusts.py)
 const crustTail = (c: any) => c && (c.crust === 'thin' || c.crust === 'cauli') ? '--' + c.crust : '';
-export const baseImg = (B: Build | null, c: any) => `/assets/img/app/base/${baseKey(B && B.step === 2 ? { ...c, cheese: 'None' } : c)}${crustTail(c)}.webp`;   // on the sauce step, the sauce before the cheese goes on
+export const baseImg = (B: Art | null, c: any) => `/assets/img/app/base/${baseKey(B && B.step === 2 ? { ...c, cheese: 'None' } : c)}${crustTail(c)}.webp`;   // on the sauce step, the sauce before the cheese goes on
 export const baseAlt = (c: any) => `Your pizza: ${c.sauce.toLowerCase()} sauce, ${c.cheese === 'None' ? 'no' : c.cheese.toLowerCase()} cheese`;
 // the other sauces (or cheese levels) are fetched while the customer reads the step, so a tap shows the new pizza at once
 const warmed = new Set<string>();

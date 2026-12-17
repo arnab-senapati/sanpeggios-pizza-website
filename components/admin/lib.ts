@@ -2,7 +2,9 @@
 // pictures, prices and the small lookups every screen uses.
 
 export type Doc = Record<string, any>;
-export type Data = { content: Record<string, any>; types: Record<string, any>; pages: Record<string, { name: string; title: string; description: string; fields: PageField[] }>; images: Record<string, unknown>; uses?: Record<string, { total: number; codes: Record<string, number> }> };
+export type Me = { id: string; name: string; role: 'owner' | 'office' | 'manager' | 'staff'; stores: string[] | null; menu: boolean; team: boolean; roles: string[] };
+export type Person = { key: string; name: string; login: string; role: string; stores: string[]; off: boolean; self: boolean };
+export type Data = { content: Record<string, any>; types: Record<string, any>; pages: Record<string, { name: string; title: string; description: string; fields: PageField[] }>; images: Record<string, unknown>; uses?: Record<string, { total: number; codes: Record<string, number> }>; me: Me; people: Person[]; roles: [string, string, string][] };
 export type PageField = { k: string; type: 'text' | 'image'; v: string; part: string; tag: string; alt: string };
 export type Pic = { asset: string; url?: string; opaque?: boolean; width?: number; height?: number };
 
@@ -44,11 +46,16 @@ export const eq = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 export const toNum = (s: unknown) => { const t = String(s).replace(/[$,\s]/g, ''); return t === '' ? null : Number(t); };
 
-export const SECTIONS: [string, string][] = [['today', 'Today'], ['menu', 'Menu'], ['deals', 'Deals'], ['stores', 'Stores'], ['builder', 'Pizza builder'], ['catering', 'Catering'], ['pages', 'Pages'], ['inbox', 'Inbox'], ['settings', 'Settings']];
-export const TABS: [string, string][] = [['today', 'Today'], ['menu', 'Menu'], ['deals', 'Deals'], ['stores', 'Stores'], ['more', 'More']];
+export const SECTIONS: [string, string][] = [['today', 'Today'], ['stock', 'Stock'], ['menu', 'Menu'], ['deals', 'Deals'], ['stores', 'Stores'], ['builder', 'Pizza builder'], ['catering', 'Catering'], ['pages', 'Pages'], ['inbox', 'Inbox'], ['team', 'Team'], ['settings', 'Settings']];
+export const TABS: [string, string][] = [['today', 'Today'], ['stock', 'Stock'], ['menu', 'Menu'], ['deals', 'Deals'], ['more', 'More']];
+// the screens each person sees: a store's team sees its own stores only (the menu and deals are the owner's and head office's)
+const STORE_ONLY = ['today', 'stock', 'stores', 'team', 'more'];
+export const sectionsFor = (me: Me) => SECTIONS.filter(([k]) => me.menu || (STORE_ONLY.includes(k) && (k !== 'team' || me.team)));
+export const tabsFor = (me: Me): [string, string][] => (me.menu ? TABS : [['today', 'Today'], ['stock', 'Stock'], ['stores', me.stores && me.stores.length === 1 ? 'Store' : 'Stores'], ...(me.team ? [['team', 'Team'] as [string, string]] : [])]);
+export const ROLE_NAME: Record<string, string> = { owner: 'Owner', office: 'Head office', manager: 'Store manager', staff: 'Store staff' };
 
 // ---------------------------------------------------------------- lists and names, read from the data the server sent
-export const LISTS: Record<string, string> = { dish: 'dishes', category: 'categories', topping: 'toppings', deal: 'deals', store: 'stores' };
+export const LISTS: Record<string, string> = { dish: 'dishes', category: 'categories', topping: 'toppings', deal: 'deals', store: 'stores', group: 'groups' };
 export const all = (D: Data, t: string): Doc[] => D.content[LISTS[t]] || [];
 export const get = (D: Data, t: string, k?: string | null): Doc | undefined => (D.types[t].single ? D.content[t] : all(D, t).find((x) => x.key === k));
 const by = (a: Doc, b: Doc) => (a.order ?? 999) - (b.order ?? 999);
@@ -62,8 +69,20 @@ export const BUILT: Record<string, (d: Doc) => string> = {
 export const thumb = (url: string, w = 240) => (url ? (url.startsWith('http') ? `${url}?w=${w}&fit=max&auto=format` : url) : '');
 export const pic = (t: string, d: Doc): string => (d && d.photo && d.photo.url ? thumb(d.photo.url) : ((t !== 'topping' || d.image) && (t === 'dish' && !d.image ? '' : BUILT[t] ? BUILT[t](d) : '')) || '');
 
-export const isOut = (D: Data, d: Doc, s: string) => { const L = (d.soldOut || []).filter((x: Doc) => x.day >= today()).map((x: Doc) => x.store); return s === 'all' ? L.length > 0 && D.content.stores.filter((x: Doc) => !x.hidden).every((x: Doc) => L.includes(x.key)) : L.includes(s); };
-export const outCount = (d: Doc) => new Set((d.soldOut || []).filter((x: Doc) => x.day >= today()).map((x: Doc) => x.store)).size;
+// ---------------------------------------------------------------- each store's stock (lib/cms/stock.ts): one row per dish, topping or shared answer
+export const refOf = (t: string, d: Doc) => (t === 'topping' ? 'top:' : 'dish:') + d.key;
+export const rowAt = (D: Data, store: string, ref: string): Doc | undefined => { const s = (D.content.stock || []).find((x: Doc) => x.store === store); return s ? (s.rows || []).find((r: Doc) => r.ref === ref) : undefined; };
+export const liveStores = (D: Data) => sorted(D, 'store').filter((x) => !x.hidden);
+// sold out at a store: marked so (until a day, or until switched back), none left today, or an older "sold out today" mark
+export function outAt(D: Data, t: string, d: Doc, store: string) {
+  const r = rowAt(D, store, refOf(t, d)), day = today();
+  return (d.soldOut || []).some((x: Doc) => x.day >= day && (x.store === store || x.store === 'all')) || !!(r && ((r.out && (!r.until || r.until >= day)) || (r.left != null && r.day === day && r.left <= 0)));
+}
+export const isOut = (D: Data, d: Doc, s: string, t = 'dish') => (s === 'all' ? liveStores(D).length > 0 && liveStores(D).every((x) => outAt(D, t, d, x.key)) : outAt(D, t, d, s));
+export const outStores = (D: Data, d: Doc, t = 'dish') => liveStores(D).filter((x) => outAt(D, t, d, x.key));
+export const outCount = (D: Data, d: Doc, t = 'dish') => outStores(D, d, t).length;
+export const soldHere = (D: Data, d: Doc, store: string, t = 'dish') => { const r = rowAt(D, store, refOf(t, d)); return r && r.sell === 'off' ? false : r && r.sell === 'on' ? true : t === 'topping' || !(d.stores || []).length || d.stores.includes(store); };
+export const shortDay = (s: string) => new Date(s + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 export const priceOf = (d: Doc) => (d.kind === 'pizza' ? `from ${money(Math.min(...(d.prices || [0])))}` : d.kind === 'byo' ? 'by size' : (d.sizes || []).length ? (d.sizes.length > 1 ? 'from ' : '') + money(Math.min(...d.sizes.map((x: Doc) => x.price || 0))) : ((d.choices || [])[0] || { options: [] }).options.length ? money(((d.choices[0].options[0] || {}).prices || [0])[0] || 0) : '');
 
 // the choices a select or a picker offers
@@ -83,7 +102,13 @@ const OPT: Record<string, (D: Data) => Opt[]> = {
   pizzaSizeIndex: (D) => D.content.builder.sizes.map((s: Doc, i: number) => [i, `${s.inches} ${s.name}`]),
   store: (D) => sorted(D, 'store').map((s) => [s.key, s.name]),
   dishSizeIndex: () => [0, 1, 2, 3, 4, 5].map((i) => [i, `Size ${i + 1}`]),
+  group: (D) => sorted(D, 'group').map((g) => [g.key, g.name]),
+  // the deal lists: the built-in ones under their own names, then the owner's own (hidden ones left out)
+  dealPick: (D) => ((D.content.dealSetup || {}).picks || []).filter((p: Doc) => !p.hidden).map((p: Doc) => [/^(spec|top1|top2|side|bread|soda|flav|own)$/.test(p.key) ? p.key : 'p.' + p.key, p.name]),
+  dealType: (D) => ((D.content.dealSetup || {}).types || []).filter((p: Doc) => !p.hidden).map((p: Doc) => [p.key === p.as || ['bundle', 'code', 'dine'].includes(p.key) ? p.key : `${p.as}~${p.key}`, p.name]),
 };
+// the answers of one shared group (for "Leave out of this dish")
+export const groupOpts = (D: Data, g: string): Opt[] => (((D.content.groups || []).find((x: Doc) => x.key === g) || {}).options || []).map((o: Doc) => [o.key, o.name]);
 export const options = (D: Data, f: Doc): Opt[] => (Array.isArray(f.from) ? f.from : OPT[f.from](D)).filter((x: Opt) => !(f.not || []).includes(x[0]));
 export const dayName = (D: Data, day: number) => (OPT.day(D).find((x) => x[0] === day) || [])[1];
 

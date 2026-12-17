@@ -6,13 +6,19 @@ import { EdCtx, useEd, type Actions, type Editor, type PageEditor, type DocEdito
 import { Ic } from './Icons';
 import { CodesField } from './Codes';
 import { dealWords, dealProblem } from '@/lib/cms/deal';
-import { BUILT, thumb, options, labels, dayName, toNum, blank, setIn, getIn, spec, upload, type Data, type Doc } from './lib';
+import { BUILT, thumb, options, labels, dayName, toNum, blank, setIn, getIn, spec, upload, groupOpts, type Data, type Doc } from './lib';
+import { PRESETS, TEMPLATES } from '@/lib/cms/presets';
+import { DEAL_TYPES, DEAL_PICKS } from '@/lib/cms/schema';
+const BUILT_DEAL = new Set<string>([...(DEAL_TYPES as string[][]), ...(DEAL_PICKS as string[][])].map((x) => x[0]));   // the built-in deal types and picks: rename or hide, never remove
 
 // whether a field shows for this document: some only for one kind of dish, some only for one kind of deal
 // (when: another field has one of these answers, and shows itself; hide: all of these are so)
 export function visible(f: Doc, val: Doc, F: Doc): boolean {
   const at = (k: string) => (val[k] == null || val[k] === '' ? (F[k] || {}).def : val[k]);
   if (f.only && !f.only.includes(val.kind)) return false;
+  if (f.notKinds && f.notKinds.includes(val.kind)) return false;   // Build Your Own keeps its type
+  if (f.if && !val[f.if]) return false;                             // shown only when another field has a value (a shared group's "leave out")
+  if (f.unless && val[f.unless]) return false;                      // hidden when it has one (a dish's own answers, once a shared group is chosen)
   if (f.when && (!f.when[1].includes(at(f.when[0])) || (F[f.when[0]] && !visible(F[f.when[0]], val, F)))) return false;
   return !(f.hide && f.hide.every(([k, v]: [string, string]) => v.split('|').includes(String(at(k)))));
 }
@@ -50,8 +56,9 @@ function DocSheet() {
       <Top title={e.title} />
       <form className="sh-in" noValidate onSubmit={(ev) => ev.preventDefault()}>
         {T.words ? <Words /> : null}
+        {e.isNew && e.type === 'dish' ? <StartFrom /> : null}
         {e.secs.map(([n, keys]) => {
-          const shown = keys.filter((k) => visible(T.fields[k], e.val, T.fields)), rows: string[][] = [];
+          const shown = keys.filter((k) => visible(T.fields[k], e.val, T.fields) && !T.fields[k].inner), rows: string[][] = [];
           shown.forEach((k) => { const last = rows[rows.length - 1]; if (T.fields[k].half && last && last.length === 1 && T.fields[last[0]].half) last.push(k); else rows.push([k]); });   // two short boxes share a line
           const one = (k: string) => <Field key={k} f={naming(T.fields[k], k, e.val)} v={e.val[k]} path={k} />;
           return shown.length ? <section key={n || 'all'} className="sec">{n && e.secs.length > 1 ? <h3>{n}</h3> : null}{rows.map((r) => (r.length > 1 ? <div key={r[0]} className="two">{r.map(one)}</div> : one(r[0])))}</section> : null;
@@ -60,6 +67,12 @@ function DocSheet() {
       <div className="sh-bot">{canRemove ? <button className="btn warn" type="button" onClick={() => A.remove()}>Remove</button> : null}<button className="btn" type="button" onClick={() => A.closeSheet()}>Cancel</button><SaveBtn label={e.isNew ? 'Add' : 'Save'} /></div>
     </>
   );
+}
+
+// a new dish: one tap fills the form for a pizza, calzone, sub, salad, wings or pasta (everything stays editable)
+function StartFrom() {
+  const { A } = useEd(), [busy, setBusy] = useState('');
+  return <section className="sec start"><h3>Start from</h3><div className="chips wrap" style={{ padding: 0 }}>{TEMPLATES.map(([k, n]) => <button key={k} type="button" className="chip" disabled={!!busy} onClick={async () => { setBusy(k); try { await A.template(k); } finally { setBusy(''); } }}>{busy === k ? 'Filling in…' : n}</button>)}</div><p className="hint">Fills in the type, sizes and choices. Change anything before you add it.</p></section>;
 }
 
 // the deal as a customer gets it, in one or two sentences, changing as the form is filled in
@@ -110,16 +123,25 @@ function Field({ f, v, path, row }: { f: Doc; v: any; path: string; row?: Doc })
     case 'date': return <label className="f"><span>{f.label}</span><input type="date" value={v ?? ''} onChange={(e) => C.set(path, e.target.value)} /><Help f={f} /></label>;
     case 'time': return <label className="f"><span>{f.label}</span><input type="time" value={v ?? ''} step={900} onChange={(e) => C.set(path, e.target.value)} /><Help f={f} /></label>;
     case 'select': {
+      if (f.named === 'dealType') {
+        const o = options(D, { from: 'dealType' }), cur = E.val.type ? `${v}~${E.val.type}` : v;
+        if (cur && !o.some((x) => x[0] === cur)) o.push([cur, (D.types.deal.fields.kind.from.find((x: any) => x[0] === v) || [cur, cur])[1]]);
+        return <label className="f"><span>{f.label}</span><select value={cur || ''} onChange={(e) => { const [k, t] = e.target.value.split('~'); C.set(path, k); C.set('type', t || ''); }}>{cur ? null : <option value="">Choose</option>}{o.map(([k, n]) => <option key={String(k)} value={String(k)}>{n}</option>)}</select><Help f={f} /></label>;
+      }
       const o = options(D, f), num = typeof (o[0] || [])[0] === 'number';
-      return <label className="f"><span>{f.label}</span><select value={v == null || v === '' ? String(f.def ?? '') : String(v)} onChange={(e) => C.set(path, num ? toNum(e.target.value) : e.target.value)}>{f.def || (f.required && v) ? null : <option value="">{f.required ? 'Choose' : 'None'}</option>}{o.map(([k, n]) => <option key={String(k)} value={String(k)}>{n}</option>)}</select><Help f={f} /></label>;
+      if (f.from === 'dealPick' && v && !o.some((x) => x[0] === v)) o.push([v, String(v).startsWith('p.') ? 'A removed pick: choose another' : v]);   // a hidden pick still shows on the deals that use it
+      // a dish that becomes a pizza starts with the cheese pizza's prices for each size
+      const pick = (x: string) => { C.set(path, num ? toNum(x) : x); if (path === 'kind' && E.type === 'dish' && x === 'pizza' && !(E.val.prices || []).some((p: number) => p > 0)) C.set('prices', D.content.builder.sizes.map((z: Doc) => +z.price)); };
+      return <label className="f"><span>{f.label}</span><select value={v == null || v === '' ? String(f.def ?? '') : String(v)} onChange={(e) => pick(e.target.value)}>{f.def || (f.required && v) ? null : <option value="">{f.required ? 'Choose' : 'None'}</option>}{o.map(([k, n]) => <option key={String(k)} value={String(k)}>{n}</option>)}</select><Help f={f} /></label>;
     }
     case 'nums': {
       const l = labels(D, f, E.val), at = (i: number) => (n: number | null) => C.upd(path, (cur) => { const a = Array.isArray(cur) ? [...cur] : []; a[i] = n; return a.every((x) => x == null) ? [] : Array.from(a, (x) => x ?? null); });
       if (l.length < 2) return <label className="f"><span>{f.label}</span><span className="cash" style={cashStyle}><NumBox value={(v || [])[0]} cash onValue={at(0)} /></span><Help f={f} /></label>;
-      return <fieldset className="f"><legend>{f.label}</legend><div className="cols">{l.map((n, i) => <label key={i} className="f"><span style={{ color: 'var(--mute)' }}>{n}</span><span className="cash" style={cashStyle}><NumBox value={(v || [])[i]} cash onValue={at(i)} /></span></label>)}</div><Help f={f} /></fieldset>;
+      const shown = (i: number) => { const x = (v || [])[i]; return f.blanks && x === -1 ? null : x; }, ph = (i: number) => (E.type === 'topping' && f.blanks ? Number(D.content.builder.sizes[i].topping).toFixed(2) : undefined);
+      return <fieldset className="f"><legend>{f.label}</legend><div className="cols">{l.map((n, i) => <label key={i} className="f"><span style={{ color: 'var(--mute)' }}>{n}</span><span className="cash" style={cashStyle}><NumBox value={shown(i)} placeholder={ph(i)} cash onValue={at(i)} /></span></label>)}</div><Help f={f} /></fieldset>;
     }
     case 'many': {
-      const sel: any[] = v || [], o: [any, string, string?][] = f.from === 'dishSizeIndex' ? (E.val.sizes || []).map((s: Doc, i: number) => [i, s.name || 'Size ' + (i + 1)]) : options(D, f);
+      const sel: any[] = v || [], o: [any, string, string?][] = f.from === 'dishSizeIndex' ? (E.val.sizes || []).map((s: Doc, i: number) => [i, s.name || 'Size ' + (i + 1)]) : f.from === 'groupOptions' ? groupOpts(D, (row || {}).group) as [any, string][] : options(D, f);
       if (f.chips || ['day', 'pizzaSizeIndex', 'dishSizeIndex'].includes(f.from)) {
         const pick = (k: any) => C.upd(path, (cur) => { const s = new Set(cur || []); if (s.has(k)) s.delete(k); else s.add(k); return [...s]; });
         return <fieldset className="f"><legend>{f.label}</legend><div className="chips wrap" style={{ padding: 0 }}>{o.map(([k, n]) => <button key={String(k)} className={'chip' + (sel.includes(k) ? ' on' : '')} type="button" aria-pressed={sel.includes(k)} onClick={() => pick(k)}>{n}</button>)}</div><p className="hint">{sel.length ? f.help || '' : f.none ? `${f.none} ${f.help || ''}` : f.from === 'day' ? 'None chosen = every day.' : 'None chosen = every size.'}</p></fieldset>;
@@ -185,7 +207,7 @@ function ListField({ f, v, path }: { f: Doc; v: Doc[]; path: string }) {
   const ctl = (i: number) => (f.fixed ? null : <>
     <button className="ib" type="button" aria-label="Move up" disabled={!i} onClick={() => C.swap(path, i - 1, i)}><Ic n="up" /></button>
     <button className="ib" type="button" aria-label="Move down" disabled={i >= v.length - 1} onClick={() => C.swap(path, i, i + 1)}><Ic n="down" /></button>
-    <button className="ib" type="button" aria-label="Remove" onClick={() => C.rm(path, i)}><Ic n="x" /></button>
+    {E.type === 'dealSetup' && BUILT_DEAL.has((v[i] || {}).key) ? null : <button className="ib" type="button" aria-label="Remove" onClick={() => C.rm(path, i)}><Ic n="x" /></button>}
   </>);
   const item = (r: Doc, i: number) => {
     const p = `${path}.${i}`, key = r._ck || i;
@@ -196,7 +218,7 @@ function ListField({ f, v, path }: { f: Doc; v: Doc[]; path: string }) {
       </div>
     );
     const inner = K.filter((k) => visible(f.of[k], r, f.of)).map((k) => <Field key={k} f={f.of[k]} v={r[k]} path={`${p}.${k}`} row={r} />);   // a line's own fields show for its kind (a deal pick's choices)
-    const head = r[K.find((k) => f.of[k].type === 'text')!] || '';
+    const nm = r[K.find((k) => f.of[k].type === 'text')!] || (r.group ? ((D.content.groups || []).find((g: Doc) => g.key === r.group) || {}).name || '' : ''), head = nm && r.group ? nm + ' (shared)' : nm;
     if (flat) return <div key={key} className="it">{inner}{f.fixed ? null : <button className="ib rm" type="button" aria-label="Remove" onClick={() => C.rm(path, i)}><Ic n="x" /></button>}</div>;
     if (K.length <= 6 && K.every((k) => ['text', 'num'].includes(f.of[k].type))) return <div key={key} className="it"><header><b>{head}</b>{ctl(i)}</header><div className="cols">{inner}</div></div>;
     return <div key={key} className="it"><header><b>{head}</b>{ctl(i)}</header>{inner}</div>;
@@ -205,10 +227,23 @@ function ListField({ f, v, path }: { f: Doc; v: Doc[]; path: string }) {
     <div className={'lst' + (hours ? ' hours' : flat ? ' flat' : '')}>
       <span className="lb">{f.label}</span>
       {v.map(item)}
-      {f.fixed || v.length >= f.max ? null : <button className="btn sm" type="button" onClick={() => C.add(path)}><Ic n="plus" />{f.addLabel || 'Add'}</button>}
+      {f.fixed || v.length >= f.max ? null : f.presets ? <Presets path={path} /> : <button className="btn sm" type="button" onClick={() => C.add(path)}><Ic n="plus" />{f.addLabel || 'Add'}</button>}
       {f.help ? <p className="hint" style={{ marginTop: 6 }}>{f.help}</p> : null}
     </div>
   );
+}
+
+// the choices of a dish: add a ready-made shared section (made the first time), or a question of the dish's own
+function Presets({ path }: { path: string }) {
+  const { D, E, A } = useEd(), C = useChange(), [busy, setBusy] = useState('');
+  const add = async (which: string) => {
+    setBusy(which);
+    try {
+      const g = await A.preset(which); if (!g) return;
+      C.upd(path, (a) => [...(a || []), { ...blank(spec(D, E.type, path).of), group: g, title: '' }]);
+    } finally { setBusy(''); }
+  };
+  return <div className="presets"><span className="hint">Add a section:</span>{PRESETS.map(([k, n, h]) => <button key={k} type="button" className="btn sm" title={h} disabled={!!busy} onClick={() => add(k)}><Ic n="plus" />{busy === k ? 'Adding…' : n}</button>)}<button className="btn sm" type="button" onClick={() => C.add(path)}><Ic n="plus" />Your own question</button></div>;
 }
 
 // ---------------------------------------------------------------- the words and pictures of a page

@@ -5,6 +5,6 @@ import { guard, endSession } from '@/lib/admin/session';
 export const dynamic = 'force-dynamic';
 
 export const { GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS } = everyMethod(async (req) => {
-  guard(req, 'POST', { auth: false });
+  await guard(req, 'POST', { auth: false });
   return send(200, { ok: true }, { 'set-cookie': endSession() });
 });

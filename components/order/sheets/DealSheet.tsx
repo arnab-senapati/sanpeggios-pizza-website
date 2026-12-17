@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 // breadsticks or not, the deal's own lists), nothing chosen for the customer,
 // the combo row and the Add deal button; a code deal adds its code, a dine-in deal only explains itself.
 // The old openDeal / dealFoot; addDeal is in lib/order/dish-actions.ts.
-import { D, ITEM, money, unit, here, dealStop, breadAns } from '@/lib/order/engine';
+import { D, ITEM, money, unit, here, out, dealStop, breadAns } from '@/lib/order/engine';
 import { whenTxt, modesTxt } from '@/lib/cms/deal';
 import { closeSheet, emitUI } from '@/lib/order/ui';
 import { addDeal, adSrc, hasAd, SODAS, FLAVS, dealNeeds } from '@/lib/order/dish-actions';
@@ -23,14 +23,14 @@ function XTops({ DS, i }: { DS: any; i: number }) {
   const sz = D.dealSize(DS.d), xs = DS.cfg.x = DS.cfg.x || {}, sel: string[] = xs[i] || [], open = !!(DS.xo && DS.xo[i]) || sel.length > 0;
   const at: string = (DS.xw && DS.xw[i]) || 'whole', where = (k: string) => { const e = sel.find(x => D.xPart(x)[0] === k); return e ? D.xPart(e)[1] : null; };
   const flip = (k: string) => { const was = where(k), a = sel.filter(x => D.xPart(x)[0] !== k); if (was !== at) a.push(at === 'whole' ? k : k + '|' + at); if (a.length) xs[i] = a; else delete xs[i]; emitUI(); };
-  const cost = sel.reduce((n, x) => n + D.topP(sz, D.xPart(x)[1]), 0), name = (k: string) => (D.TOP[k] || { n: k }).n;
+  const cost = sel.reduce((n, x) => n + D.topP(sz, D.xPart(x)[1], D.xPart(x)[0]), 0), name = (k: string) => (D.TOP[k] || { n: k }).n;
   const sum = ['whole', 'left', 'right'].map(w => { const n = sel.filter(x => D.xPart(x)[1] === w).map(x => name(D.xPart(x)[0])); return n.length ? [w, n.join(', ')] : null; }).filter(Boolean) as string[][];
   return <div className="xtops">
     <button type="button" className="xt-open" aria-expanded={open} data-act="xt-open" data-i={i} onClick={() => { DS.xo = { ...(DS.xo || {}), [i]: !open || !!sel.length }; emitUI(); }}>
       <span>{sel.length ? `${sel.length} extra topping${sel.length > 1 ? 's' : ''}` : 'Add toppings'}</span><small>{sel.length ? '+' + money(cost) : `+${money(D.byo.top[sz])} each, ${money(D.topP(sz, 'left'))} on a half`}</small></button>
     {open ? <>
       <div className="seg xt-at" role="radiogroup" aria-label="Where the next extra topping goes" style={{ '--n': 3, '--at': ['left', 'whole', 'right'].indexOf(at) } as CSSProperties}>{['left', 'whole', 'right'].map(w => <button key={w} type="button" role="radio" aria-checked={at === w} data-act="xt-at" data-i={i} data-w={w} onClick={() => { DS.xw = { ...(DS.xw || {}), [i]: w }; emitUI(); }}><span className={'hf ' + w} aria-hidden="true" />{w === 'whole' ? 'Whole' : PLACE[w]}</button>)}</div>
-      <div className="chips" role="group" aria-label={`Extra toppings on the ${at === 'whole' ? 'whole pizza' : PLACE[at].toLowerCase()}`}>{D.tops.filter((t: any) => t.byo).map((t: any) => { const w = where(t.k), there = !!w && w !== at; return <button key={t.k} type="button" className={'chip' + (there ? ' there' : '')} aria-pressed={w === at} data-act="xt" data-i={i} data-k={t.k} data-w={w || ''} onClick={() => flip(t.k)}>{t.n}{there ? <small>{w === 'whole' ? 'Whole' : PLACE[w!].split(' ')[0]}</small> : null}</button>; })}</div>
+      <div className="chips" role="group" aria-label={`Extra toppings on the ${at === 'whole' ? 'whole pizza' : PLACE[at].toLowerCase()}`}>{D.tops.filter((t: any) => t.byo && (D.topOK(t.k, sz) || where(t.k))).map((t: any) => { const w = where(t.k), there = !!w && w !== at, so = out(t) && !w; return <button key={t.k} type="button" disabled={so} className={'chip' + (there ? ' there' : '') + (so ? ' sold' : '')} aria-pressed={w === at} data-act="xt" data-i={i} data-k={t.k} data-w={w || ''} onClick={() => flip(t.k)}>{t.n}{so ? <small>Sold out</small> : there ? <small>{w === 'whole' ? 'Whole' : PLACE[w!].split(' ')[0]}</small> : null}</button>; })}</div>
       {sum.length ? <p className="xt-sum">{sum.map(([w, n]) => <span key={w}><b>{PLACE[w]}:</b> {n}</span>)}</p> : null}
     </> : null}
   </div>;
