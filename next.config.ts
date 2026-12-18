@@ -4,6 +4,7 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
+  devIndicators: false,   // no Next.js "N" badge on the page during local dev
   reactStrictMode: true,
   images: { unoptimized: true },   // the pictures are already WebP at the sizes the pages use
   // the styles go inside the page itself, so the first paint does not wait for a separate file on a slow connection
